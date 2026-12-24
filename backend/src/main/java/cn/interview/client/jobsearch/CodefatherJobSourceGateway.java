@@ -41,13 +41,30 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
 
     @Override
     public Cursor open(String source, String keyword, String cityId) {
+        return open(source, keyword, cityId, null);
+    }
+
+    @Override
+    public Cursor open(String source, String keyword, String cityId, String recruitType) {
         if (!SOURCE.equals(source)) throw ApiException.bad("不支持的招聘来源");
         String cityFilter = cities.sourceCode(cityId, source);
-        return new CodefatherCursor(keyword, cityFilter);
+        Integer upstreamRecruitType = mapRecruitType(recruitType);
+        return new CodefatherCursor(keyword, cityFilter, upstreamRecruitType);
+    }
+
+    static Integer mapRecruitType(String recruitType) {
+        if (recruitType == null || recruitType.isBlank()) return null;
+        return switch (recruitType.strip()) {
+            case "CAMPUS" -> 1;
+            case "FULL_TIME" -> 2;
+            case "INTERNSHIP" -> 3;
+            default -> throw ApiException.bad("不支持的招聘类型");
+        };
     }
 
     private final class CodefatherCursor implements Cursor {
         private final String cityFilter;
+        private final Integer upstreamRecruitType;
         private final List<String> tokens;
         private final boolean matchAll;
         private final LinkedHashSet<String> seen = new LinkedHashSet<>();
@@ -56,8 +73,9 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
         private boolean upstreamExhausted;
         private volatile boolean closed;
 
-        CodefatherCursor(String keyword, String cityFilter) {
+        CodefatherCursor(String keyword, String cityFilter, Integer upstreamRecruitType) {
             this.cityFilter = cityFilter == null ? "" : cityFilter.strip();
+            this.upstreamRecruitType = upstreamRecruitType;
             String cleaned = keyword == null ? "" : keyword.strip();
             if (cleaned.isEmpty() || "*".equals(cleaned) || "全部".equals(cleaned)) {
                 this.tokens = List.of();
@@ -79,7 +97,7 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
                     && seen.size() < MAX_RESULTS_PER_SOURCE) {
                 ensureOpen();
                 RecruitmentPage page = client.fetchPage(
-                        upstreamPage, PAGE_SIZE, null, "all", cityFilter.isEmpty() ? null : cityFilter);
+                        upstreamPage, PAGE_SIZE, upstreamRecruitType, "all", cityFilter.isEmpty() ? null : cityFilter);
                 scanned++;
                 if (page.items().isEmpty()) {
                     upstreamExhausted = true;
@@ -299,7 +317,13 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
             return JobTypeClassifier.classify(title, "实习", batch);
         }
         JobType inferred = JobTypeClassifier.classify(title, "", batch);
-        if (inferred == JobType.UNKNOWN && (Integer.valueOf(1).equals(recruitType) || Integer.valueOf(2).equals(recruitType))) {
+        if (Integer.valueOf(1).equals(recruitType)) {
+            if (inferred == JobType.DAILY_INTERNSHIP || inferred == JobType.SUMMER_INTERNSHIP) {
+                return inferred;
+            }
+            return JobType.CAMPUS;
+        }
+        if (inferred == JobType.UNKNOWN && Integer.valueOf(2).equals(recruitType)) {
             return JobType.FULL_TIME;
         }
         return inferred;

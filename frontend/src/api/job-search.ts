@@ -4,9 +4,17 @@ export type JobSource = typeof jobSources[number]['value']
 export const jobTypes = [
   { value: 'DAILY_INTERNSHIP', label: '日常实习' },
   { value: 'SUMMER_INTERNSHIP', label: '暑期实习' },
+  { value: 'CAMPUS', label: '校招' },
   { value: 'FULL_TIME', label: '正式岗位' },
 ] as const
 export type JobType = typeof jobTypes[number]['value'] | 'UNKNOWN'
+export const recruitTypes = [
+  { value: '', label: '全部类型' },
+  { value: 'INTERNSHIP', label: '实习' },
+  { value: 'CAMPUS', label: '校招' },
+  { value: 'FULL_TIME', label: '正式（社招）' },
+] as const
+export type RecruitType = Exclude<typeof recruitTypes[number]['value'], ''>
 export interface JobRecord {
   key: string; source: JobSource; sourceId: string; title: string; company: string; city: string; location: string; url: string
   salaryText: string; salaryMinK: number | null; salaryMaxK: number | null; salaryMonths: number | null
@@ -14,8 +22,8 @@ export interface JobRecord {
   fetchedAt: string; detailFetchedAt?: string | null; publishedAt?: string | null; savedAt?: string; jobType?: JobType | null
 }
 export interface SourceProgress { source: JobSource; status: 'SEARCHING' | 'READY' | 'EMPTY' | 'FAILED' | 'ENDED' | 'LIMIT' | 'STOPPED'; count: number; hasMore: boolean; errorCode?: string | null; errorMessage?: string | null }
-export interface SearchInput { keyword: string; cityId: string; sources: JobSource[] }
-export interface TaskSnapshot { id: string; keyword: string; cityId: string; cityName: string; status: 'RUNNING' | 'IDLE' | 'STOPPED'; revision: number; sources: SourceProgress[]; jobs: JobRecord[] }
+export interface SearchInput { keyword: string; cityId: string; sources: JobSource[]; recruitType?: RecruitType }
+export interface TaskSnapshot { id: string; keyword: string; cityId: string; cityName: string; status: 'RUNNING' | 'IDLE' | 'STOPPED'; revision: number; sources: SourceProgress[]; jobs: JobRecord[]; recruitType?: RecruitType | null }
 export interface Favorite { id: string; createdAt: string; sources: JobRecord[] }
 export interface JobSourceLink { materialId: string; source: JobSource; sourceId: string; url: string; fetchedAt: string; contentEdited: boolean }
 export interface SaveJdInput { taskId?: string; favoriteId?: string; jobKey: string; name: string; content: string }
@@ -37,3 +45,4 @@ export const jobSearch = {
 }
 export const sourceLabel = (source: JobSource) => jobSources.find(item => item.value === source)?.label || source
 export const jobTypeLabel = (type?: JobType | null) => jobTypes.find(item => item.value === type)?.label || '未知类型'
+export const recruitTypeLabel = (type?: RecruitType | '' | null) => recruitTypes.find(item => item.value === type)?.label || '全部类型'

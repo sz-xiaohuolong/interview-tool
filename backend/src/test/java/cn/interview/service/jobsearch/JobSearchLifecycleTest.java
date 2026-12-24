@@ -75,5 +75,25 @@ class JobSearchLifecycleTest {
             assertThat(detailed.description()).contains("编程导航招聘公告摘要");
         }
     }
+    @Test void recruitTypeIsForwardedToFourArgOpenAndEchoedInSnapshot() throws Exception {
+        AtomicReference<String> seen=new AtomicReference<>();
+        JobSourceGateway g=new JobSourceGateway(){
+            public Cursor open(String source,String k,String c){throw new AssertionError("应调用四参 open");}
+            public Cursor open(String source,String k,String c,String recruitType){
+                seen.set(recruitType);
+                return new Cursor(){
+                    public Batch next(){return new Batch(List.of(job(source,1)),false);}
+                    public JobRecord detail(JobRecord j){return j;}
+                    public void close(){}
+                };
+            }
+        };
+        var body=((com.fasterxml.jackson.databind.node.ObjectNode)input("CODEFATHER")).put("recruitType","CAMPUS");
+        try(var s=new ClosingService(g)){
+            var t=idle(s.service,s.service.create(body).id());
+            assertThat(seen.get()).isEqualTo("CAMPUS");
+            assertThat(t.recruitType()).isEqualTo("CAMPUS");
+        }
+    }
     record ClosingService(JobSearchService service) implements AutoCloseable {ClosingService(JobSourceGateway g){this(new JobSearchService(g,new JobCityCatalog()));}public void close(){service.close();}}
 }

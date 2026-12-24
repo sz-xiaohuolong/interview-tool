@@ -14,8 +14,9 @@ import static cn.interview.common.Models.*;
 @Service
 public class JobSearchService {
     public record SourceProgress(String source,String status,int count,boolean hasMore,String errorCode,String errorMessage) {}
-    public record TaskSnapshot(String id,String keyword,String cityId,String cityName,String status,long revision,List<SourceProgress> sources,List<JobRecord> jobs) {}
+    public record TaskSnapshot(String id,String keyword,String cityId,String cityName,String status,long revision,List<SourceProgress> sources,List<JobRecord> jobs,String recruitType) {}
     private static final Set<String> SOURCES=Set.of("BOSS","LIEPIN","ZHAOPIN","CODEFATHER");
+    private static final Set<String> RECRUIT_TYPES=Set.of("INTERNSHIP","CAMPUS","FULL_TIME");
     private final JobSourceGateway gateway;
     private final JobCityCatalog cities;
     private final java.time.Clock clock;
@@ -32,18 +33,20 @@ public class JobSearchService {
         Run(String source){this.source=source;}
     }
     private static class Task {
-        final String id=cn.interview.common.Models.id(),keyword,cityId,cityName;
+        final String id=cn.interview.common.Models.id(),keyword,cityId,cityName,recruitType;
         final LinkedHashMap<String,Run> runs=new LinkedHashMap<>();long revision;Instant active=Instant.now();boolean stopped;
-        Task(String keyword,String cityId,String cityName){this.keyword=keyword;this.cityId=cityId;this.cityName=cityName;}
+        Task(String keyword,String cityId,String cityName,String recruitType){this.keyword=keyword;this.cityId=cityId;this.cityName=cityName;this.recruitType=recruitType;}
     }
     public synchronized TaskSnapshot create(JsonNode body){
         String keyword=required(body,"keyword",200),cityId=required(body,"cityId",80),cityName=cities.name(cityId);
+        String recruitType=optional(body,"recruitType",null,30);
+        if(recruitType!=null&&!RECRUIT_TYPES.contains(recruitType))throw ApiException.bad("不支持的招聘类型");
         if(!body.path("sources").isArray()||body.path("sources").isEmpty())throw ApiException.bad("请至少选择一个招聘来源");
         var chosen=new LinkedHashSet<String>();for(var source:body.path("sources")){if(!source.isTextual()||!SOURCES.contains(source.asText()))throw ApiException.bad("不支持的招聘来源");chosen.add(source.asText());}
         // 本机单用户工作区只运行当前搜索；旧任务内容仍可读取，但迟到响应不得追加。
         tasks.values().forEach(this::stopTask);
         while(tasks.size()>=32){var first=tasks.keySet().iterator().next();tasks.remove(first);}
-        Task t=new Task(keyword,cityId,cityName);t.active=clock.instant();chosen.forEach(s->t.runs.put(s,new Run(s)));tasks.put(t.id,t);
+        Task t=new Task(keyword,cityId,cityName,recruitType);t.active=clock.instant();chosen.forEach(s->t.runs.put(s,new Run(s)));tasks.put(t.id,t);
         t.runs.values().forEach(r->schedule(t,r));return snapshot(t);
     }
     public synchronized TaskSnapshot get(String id){return snapshot(task(id));}
@@ -63,7 +66,7 @@ public class JobSearchService {
             try {
                 JobSourceGateway.Cursor cursor;
                 synchronized(this){if(t.stopped||r.generation!=generation)return;cursor=r.cursor;}
-                if(cursor==null){cursor=gateway.open(r.source,t.keyword,t.cityId);synchronized(this){if(t.stopped||r.generation!=generation){cursor.close();return;}r.cursor=cursor;}}
+                if(cursor==null){cursor=gateway.open(r.source,t.keyword,t.cityId,t.recruitType);synchronized(this){if(t.stopped||r.generation!=generation){cursor.close();return;}r.cursor=cursor;}}
                 JobSourceGateway.Batch batch=null;
                 synchronized(this){if(t.stopped||generation!=r.generation)return;}
                 if(r.buffer.isEmpty())batch=cursor.next();
@@ -97,7 +100,7 @@ public class JobSearchService {
     private TaskSnapshot snapshot(Task t){
         var progress=t.runs.values().stream().map(r->new SourceProgress(r.source,r.status,r.jobs.size(),r.more,r.errorCode,r.errorMessage)).toList();
         var lists=t.runs.values().stream().map(r->new ArrayList<>(r.jobs.values())).toList();var jobs=new ArrayList<JobRecord>();for(int i=0;i<100;i++)for(var list:lists)if(i<list.size())jobs.add(list.get(i));
-        return new TaskSnapshot(t.id,t.keyword,t.cityId,t.cityName,t.stopped?"STOPPED":progress.stream().anyMatch(p->p.status.equals("SEARCHING"))?"RUNNING":"IDLE",t.revision,progress,List.copyOf(jobs));
+        return new TaskSnapshot(t.id,t.keyword,t.cityId,t.cityName,t.stopped?"STOPPED":progress.stream().anyMatch(p->p.status.equals("SEARCHING"))?"RUNNING":"IDLE",t.revision,progress,List.copyOf(jobs),t.recruitType);
     }
     private void stopTask(Task t){if(t.stopped)return;t.stopped=true;for(Run r:t.runs.values()){r.generation++;if(r.status.equals("SEARCHING")||r.more)r.status="STOPPED";r.more=false;r.buffer.clear();release(r);}t.revision++;}
     private void release(Run r){if(r.future!=null)r.future.cancel(true);workers.purge();if(r.cursor!=null){try{r.cursor.close();}catch(RuntimeException ignored){}finally{r.cursor=null;}}}

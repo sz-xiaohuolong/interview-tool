@@ -21,8 +21,13 @@ public final class CompositeJobSourceGateway implements JobSourceGateway {
 
     @Override
     public Cursor open(String source, String keyword, String cityId) {
+        return open(source, keyword, cityId, null);
+    }
+
+    @Override
+    public Cursor open(String source, String keyword, String cityId, String recruitType) {
         if (CodefatherJobSourceGateway.SOURCE.equals(source)) {
-            return codefather.open(source, keyword, cityId);
+            return codefather.open(source, keyword, cityId, recruitType);
         }
         return cdp.open(source, keyword, cityId);
     }

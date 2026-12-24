@@ -415,3 +415,29 @@ it('支持仅勾选编程导航搜索并展示摘要详情与保存 JD 流程', 
   await body.get('#job-jd-form').trigger('submit'); await flushPromises()
   expect(savedPayload).toMatchObject({ taskId: 't1', jobKey: 'CODEFATHER:21695-0', name: '星河科技－Java 后端工程师' })
 })
+it('支持按招聘类型（实习/校招/正式）发起搜索、恢复草稿并筛选校招岗位', async () => {
+  const seen: unknown[] = []
+  const campusJob = job('CODEFATHER', { key: 'CODEFATHER:campus', sourceId: 'campus', title: '校招研发工程师', description: '校招正文', jobType: 'CAMPUS' })
+  const fullJob = job('CODEFATHER', { key: 'CODEFATHER:full', sourceId: 'full', title: '社招后端工程师', description: '社招正文', jobType: 'FULL_TIME' })
+  api((url, options) => {
+    if (url === '/api/job-search/tasks' && options?.method === 'POST') {
+      const payload = JSON.parse(String(options.body))
+      seen.push(payload)
+      return respond(snapshot({ recruitType: payload.recruitType, sources: [{ source: 'CODEFATHER', status: 'ENDED', count: 2, hasMore: false }], jobs: [campusJob, fullJob] }))
+    }
+  })
+  await render()
+  for (const source of ['BOSS', 'LIEPIN', 'ZHAOPIN']) await body.get(`#job-search-platform-${source}`).setValue(false)
+  await body.get('#job-recruit-type').setValue('CAMPUS')
+  await search()
+  expect(seen[0]).toEqual({ keyword: 'Java', cityId: 'sz', sources: ['CODEFATHER'], recruitType: 'CAMPUS' })
+  expect(body.text()).toContain('本次：Java／深圳／校招')
+  expect(JSON.parse(localStorage.getItem('job-search:draft')!).recruitType).toBe('CAMPUS')
+  await body.get('#job-type').setValue('CAMPUS'); await body.get('#job-unknown-type').setValue(false); await flushPromises()
+  expect(body.findAll('[data-job-select]')).toHaveLength(1)
+  expect(body.get('[data-job-select]').text()).toContain('校招研发工程师')
+
+  component.unmount()
+  await render()
+  expect((body.get('#job-recruit-type').element as HTMLSelectElement).value).toBe('CAMPUS')
+})

@@ -4,6 +4,7 @@ package cn.interview.entity.jobsearch;
 public enum JobType {
     DAILY_INTERNSHIP,
     SUMMER_INTERNSHIP,
+    CAMPUS,
     FULL_TIME,
     UNKNOWN
 }

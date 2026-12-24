@@ -22,6 +22,16 @@ it('搜索、详情、收藏及 JD 只使用冻结的路径、方法和正文', 
   await jobSearch.lookup(['BOSS:same']); await jobSearch.saveJd({ taskId: 't/1', jobKey: 'BOSS:same', name: '名称', content: '正文' })
   expect(expected).toHaveLength(0)
 })
+it('携带招聘类型发起搜索时准确透传 recruitType', async () => {
+  const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+    expect(url).toBe('/api/job-search/tasks')
+    expect(JSON.parse(String(options?.body))).toEqual({ keyword: '全部', cityId: 'all', sources: ['CODEFATHER'], recruitType: 'INTERNSHIP' })
+    return new Response('{}', { status: 200 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await jobSearch.start({ keyword: '全部', cityId: 'all', sources: ['CODEFATHER'], recruitType: 'INTERNSHIP' })
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
 it('新搜索来源失败时不改调旧投递或面试接口', async () => {
   const fetch = vi.fn(async (url: string) => { expect(url).toBe('/api/job-search/tasks'); return new Response(JSON.stringify({ message: '来源不可用' }), { status: 503 }) })
   vi.stubGlobal('fetch', fetch)

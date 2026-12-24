@@ -25,7 +25,7 @@ class JobSearchHttpTest {
         mvc.perform(get("/api/job-search/tasks/absent")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
     @Test void invalidSearchAndUntrustedIdentityAreRejected() throws Exception {
-        for(String body:new String[]{"{}","{\"keyword\":\"Java\",\"cityId\":\"shenzhen\",\"sources\":[\"OTHER\"]}","{\"keyword\":\"Java\",\"cityId\":\"unknown\",\"sources\":[\"BOSS\"]}"})
+        for(String body:new String[]{"{}","{\"keyword\":\"Java\",\"cityId\":\"shenzhen\",\"sources\":[\"OTHER\"]}","{\"keyword\":\"Java\",\"cityId\":\"unknown\",\"sources\":[\"BOSS\"]}","{\"keyword\":\"Java\",\"cityId\":\"shenzhen\",\"sources\":[\"CODEFATHER\"],\"recruitType\":\"UNKNOWN_TYPE\"}"})
             mvc.perform(post("/api/job-search/tasks").contentType("application/json").content(body)).andExpect(status().isBadRequest());
         mvc.perform(post("/api/job-search/jd").contentType("application/json").content("{\"jobKey\":\"BOSS:fake\",\"name\":\"JD\",\"content\":\"正文\"}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/job-search/tasks").header("Origin","https://evil.example").contentType("application/json").content("{}")).andExpect(status().isForbidden());

@@ -127,7 +127,7 @@ class CodefatherJobSourceGatewayTest {
             assertThat(first.city()).isEqualTo("北京");
             assertThat(first.location()).isEqualTo("北京·上海·广州·深圳 等5地");
             assertThat(first.experienceText()).isEqualTo("校招·26秋招");
-            assertThat(first.jobType()).isEqualTo(JobType.FULL_TIME);
+            assertThat(first.jobType()).isEqualTo(JobType.CAMPUS);
             assertThat(batch.jobs().getLast().jobType()).isEqualTo(JobType.SUMMER_INTERNSHIP);
 
             JobRecord detailed = cursor.detail(first);
@@ -207,5 +207,45 @@ class CodefatherJobSourceGatewayTest {
                 "<html><body><script>(function(){window.cgiDataNew={msg:'truncated script body that is very long and never closes"));
         var client = new CodefatherRecruitmentClient(json, baseUrl, "", 5, true);
         assertThat(client.fetchApplyPageText(baseUrl + "/apply/truncated")).isEmpty();
+    }
+
+    @Test
+    void forwardsRecruitTypeFilterAndMapsCampusFullTimeAndInternshipTypes() throws Exception {
+        var seenQueries = new ArrayList<String>();
+        String baseUrl = startServer(exchange -> {
+            String rawQuery = exchange.getRequestURI().getRawQuery();
+            String decoded = rawQuery == null ? "" : URLDecoder.decode(rawQuery, StandardCharsets.UTF_8);
+            seenQueries.add(decoded);
+            int rt = decoded.contains("recruitType=1") ? 1 : decoded.contains("recruitType=2") ? 2 : 3;
+            String batch = rt == 1 ? "26秋招" : rt == 2 ? "社招" : "实习";
+            String pos = rt == 3 ? "后端日常实习" : "Java工程师";
+            String payload = """
+                    {"initialData":[
+                      {"id":"30%RT%","companyName":"测试公司","industry":"互联网","locationList":["北京"],
+                       "positionList":["%POS%"],"recruitType":%RT%,"programmingType":1,"batch":"%BATCH%",
+                       "applyUrl":"https://example.com/apply/%RT%","createTime":1798073178000,"updateTime":1798073178000}
+                    ],"initialTotal":1,"initialParams":{"current":1,"pageSize":50,"queryType":"all","recruitType":%RT%,"selectedCity":"$undefined"}}
+                    """
+                    .replace("%RT%", String.valueOf(rt))
+                    .replace("%POS%", pos)
+                    .replace("%BATCH%", batch);
+            send(exchange, 200, "text/x-component; charset=utf-8", rscWrap(payload));
+        });
+
+        var client = new CodefatherRecruitmentClient(json, baseUrl, "", 5, false);
+        var gateway = new CodefatherJobSourceGateway(client, new JobCityCatalog());
+        try (var campus = gateway.open("CODEFATHER", "全部", "all", "CAMPUS");
+             var fullTime = gateway.open("CODEFATHER", "全部", "all", "FULL_TIME");
+             var internship = gateway.open("CODEFATHER", "全部", "all", "INTERNSHIP")) {
+            assertThat(campus.next().jobs().getFirst().jobType()).isEqualTo(JobType.CAMPUS);
+            assertThat(fullTime.next().jobs().getFirst().jobType()).isEqualTo(JobType.FULL_TIME);
+            assertThat(internship.next().jobs().getFirst().jobType()).isEqualTo(JobType.DAILY_INTERNSHIP);
+        }
+        assertThat(seenQueries.get(0)).contains("recruitType=1");
+        assertThat(seenQueries.get(1)).contains("recruitType=2");
+        assertThat(seenQueries.get(2)).contains("recruitType=3");
+        assertThatThrownBy(() -> gateway.open("CODEFATHER", "全部", "all", "INVALID"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("不支持的招聘类型");
     }
 }

@@ -61,4 +61,6 @@ it('关闭未知类型后排除无法判断的岗位，明确类型仍按选项�
   expect(matchesJob(job('BOSS', { jobType: undefined }), filters)).toBe(false)
   expect(matchesJob(job('BOSS', { jobType: 'UNKNOWN' }), filters)).toBe(false)
   expect(matchesJob(job('BOSS', { jobType: 'FULL_TIME' }), filters)).toBe(true)
+  expect(matchesJob(job('CODEFATHER', { jobType: 'CAMPUS' }), { ...filters, jobType: 'CAMPUS' as const })).toBe(true)
+  expect(matchesJob(job('CODEFATHER', { jobType: 'FULL_TIME' }), { ...filters, jobType: 'CAMPUS' as const })).toBe(false)
 })
