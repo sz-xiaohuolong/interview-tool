@@ -47,7 +47,7 @@ async function save() {
           <summary>补充岗位与安排 <span class="muted">选填</span></summary>
           <div class="form-grid">
             <div class="form-field"><label for="job-location">工作地点</label><input id="job-location" v-model="form.location" maxlength="200" placeholder="城市或办公地点" /></div>
-            <div class="form-field"><label for="job-platform">招聘平台</label><input id="job-platform" v-model="form.platform" list="job-platforms" maxlength="100" placeholder="选择或填写平台" /><datalist id="job-platforms"><option v-for="platform in ['BOSS','猎聘','智联','前程无忧','公司官网','其他']" :key="platform" :value="platform" /></datalist></div>
+            <div class="form-field"><label for="job-platform">招聘平台</label><input id="job-platform" v-model="form.platform" list="job-platforms" maxlength="100" placeholder="选择或填写平台" /><datalist id="job-platforms"><option v-for="platform in ['BOSS','猎聘','智联','编程导航','前程无忧','公司官网','其他']" :key="platform" :value="platform" /></datalist></div>
             <div class="form-field"><label for="job-type">岗位类型</label><select id="job-type" v-model="form.jobType"><option v-for="type in jobTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></div>
             <div class="form-field"><label for="job-url">原始岗位链接</label><input id="job-url" v-model="form.url" type="url" pattern="https?://.*" maxlength="2048" placeholder="https://" /><p class="form-help">仅保存链接，打开链接不会改变投递状态。</p></div>
             <div class="form-field"><label for="job-applied">投递日期</label><input id="job-applied" v-model="form.appliedDate" type="date" min="0001-01-01" max="9999-12-31" /></div>

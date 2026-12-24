@@ -12,6 +12,7 @@ class JobCityCatalogTest {
         assertThat(catalog.sourceCode("all","BOSS")).isEqualTo("100010000");
         assertThat(catalog.sourceCode("all","LIEPIN")).isEqualTo("410");
         assertThat(catalog.sourceCode("all","ZHAOPIN")).isEqualTo("489");
+        assertThat(catalog.sourceCode("all","CODEFATHER")).isEqualTo("");
     }
 
     @Test void onlySevenVerifiedCitiesUseTheirOwnCodesAcrossEverySource(){
@@ -32,6 +33,7 @@ class JobCityCatalogTest {
             assertThat(catalog.sourceCode(city.get(0),"BOSS")).isEqualTo(city.get(2));
             assertThat(catalog.sourceCode(city.get(0),"LIEPIN")).isEqualTo(city.get(3));
             assertThat(catalog.sourceCode(city.get(0),"ZHAOPIN")).isEqualTo(city.get(4));
+            assertThat(catalog.sourceCode(city.get(0),"CODEFATHER")).isEqualTo(city.get(1));
         }
         assertThatThrownBy(()->catalog.sourceCode("unknown","BOSS")).hasMessageContaining("城市");
         assertThatThrownBy(()->catalog.sourceCode("beijing","OTHER")).hasMessageContaining("来源");

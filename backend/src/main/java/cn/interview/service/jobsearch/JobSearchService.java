@@ -15,12 +15,12 @@ import static cn.interview.common.Models.*;
 public class JobSearchService {
     public record SourceProgress(String source,String status,int count,boolean hasMore,String errorCode,String errorMessage) {}
     public record TaskSnapshot(String id,String keyword,String cityId,String cityName,String status,long revision,List<SourceProgress> sources,List<JobRecord> jobs) {}
-    private static final Set<String> SOURCES=Set.of("BOSS","LIEPIN","ZHAOPIN");
+    private static final Set<String> SOURCES=Set.of("BOSS","LIEPIN","ZHAOPIN","CODEFATHER");
     private final JobSourceGateway gateway;
     private final JobCityCatalog cities;
     private final java.time.Clock clock;
     private final Map<String,Task> tasks=new LinkedHashMap<>();
-    private final ThreadPoolExecutor workers=new ThreadPoolExecutor(6,6,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(24),Thread.ofPlatform().daemon().name("岗位搜索-",0).factory());
+    private final ThreadPoolExecutor workers=new ThreadPoolExecutor(8,8,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(32),Thread.ofPlatform().daemon().name("岗位搜索-",0).factory());
     private final ScheduledExecutorService reaper=Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("岗位回收-",0).factory());
     @org.springframework.beans.factory.annotation.Autowired
     public JobSearchService(JobSourceGateway gateway,JobCityCatalog cities){this(gateway,cities,java.time.Clock.systemUTC());}

@@ -29,9 +29,9 @@ async function render(path = '/job-search', width = 1440) {
 }
 async function search() { await body.get('#job-keyword').setValue('Java'); await body.get('#job-city').setValue('深圳'); await body.get('#job-search-form').trigger('submit'); await flushPromises() }
 afterEach(() => { component?.unmount(); document.body.innerHTML = ''; localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); const unknown = unexpected; unexpected = []; expect(unknown).toEqual([]) })
-it('首次不预填、不自动查询；搜索条件传递三站，草稿修改不改本次摘要', async () => {
+it('首次不预填、不自动查询；搜索条件传递四站，草稿修改不改本次摘要', async () => {
   let calls = 0
-  api((url, options) => { if (url === '/api/job-search/tasks' && options?.method === 'POST') { calls++; expect(JSON.parse(String(options.body))).toEqual({ keyword: 'Java', cityId: 'sz', sources: ['BOSS', 'LIEPIN', 'ZHAOPIN'] }); return respond(snapshot()) } })
+  api((url, options) => { if (url === '/api/job-search/tasks' && options?.method === 'POST') { calls++; expect(JSON.parse(String(options.body))).toEqual({ keyword: 'Java', cityId: 'sz', sources: ['BOSS', 'LIEPIN', 'ZHAOPIN', 'CODEFATHER'] }); return respond(snapshot()) } })
   await render(); expect(calls).toBe(0); expect((body.get('#job-keyword').element as HTMLInputElement).value).toBe('')
   await search(); expect(calls).toBe(1); expect(body.text()).toContain('本次：Java／深圳')
   await body.get('#job-keyword').setValue('新关键词'); expect(body.text()).toContain('条件已修改，点击搜索后生效'); expect(body.text()).toContain('本次：Java／深圳')
@@ -160,13 +160,13 @@ it('城市可以选择“所有”，请求使用 all 且不绑定具体城市',
   await render(); await body.get('#job-city').trigger('focus'); await body.get('#job-city-option-all').trigger('click')
   expect((body.get('#job-city').element as HTMLInputElement).value).toBe('所有')
   await body.get('#job-keyword').setValue('Java'); await body.get('#job-search-form').trigger('submit'); await flushPromises()
-  expect(input).toEqual({ keyword: 'Java', cityId: 'all', sources: ['BOSS', 'LIEPIN', 'ZHAOPIN'] }); expect(body.text()).toContain('本次：Java／所有')
+  expect(input).toEqual({ keyword: 'Java', cityId: 'all', sources: ['BOSS', 'LIEPIN', 'ZHAOPIN', 'CODEFATHER'] }); expect(body.text()).toContain('本次：Java／所有')
 })
 it('缺少关键词、未知城市与未选来源就近说明且不发请求', async () => {
   let starts = 0; api((url, options) => { if (url === '/api/job-search/tasks' && options?.method === 'POST') { starts++; return respond(snapshot()) } })
   await render(); await body.get('#job-search-form').trigger('submit'); expect(body.text()).toContain('请填写岗位关键词')
   await body.get('#job-keyword').setValue('Java'); await body.get('#job-city').setValue('虚构城市'); await body.get('#job-search-form').trigger('submit'); expect(body.text()).toContain('请选择支持的城市')
-  await body.get('#job-city').setValue('深圳'); for (const source of ['BOSS', 'LIEPIN', 'ZHAOPIN']) await body.get(`#job-search-platform-${source}`).setValue(false)
+  await body.get('#job-city').setValue('深圳'); for (const source of ['BOSS', 'LIEPIN', 'ZHAOPIN', 'CODEFATHER']) await body.get(`#job-search-platform-${source}`).setValue(false)
   await body.get('#job-search-form').trigger('submit'); expect(body.text()).toContain('请至少选择一个搜索平台'); expect(starts).toBe(0)
 })
 it('相同来源 ID 的旧任务详情迟到不会写入新任务', async () => {
@@ -377,4 +377,41 @@ it('迟到的新平台只追加原文筛选选项，不改变首次出现次序�
   await vi.advanceTimersByTimeAsync(1000); await flushPromises()
   expect(body.get('#job-experience').findAll('option').map(item => item.text())).toEqual(['全部', '不限', '3–10年'])
   expect(body.get('[data-job-select]').text()).toContain('猎聘概要')
+})
+it('支持仅勾选编程导航搜索并展示摘要详情与保存 JD 流程', async () => {
+  let savedPayload: unknown
+  const cfJob = job('CODEFATHER', {
+    key: 'CODEFATHER:21695-0',
+    sourceId: '21695-0',
+    title: 'Java 后端工程师',
+    company: '星河科技',
+    url: 'https://mp.weixin.qq.com/s/demo',
+    salaryText: '',
+    salaryMinK: null,
+    salaryMaxK: null,
+    salaryMonths: null,
+    experienceText: '校招·26秋招',
+    educationText: null,
+    description: '【编程导航招聘公告摘要】\n公司：星河科技\n目标岗位：Java 后端工程师',
+    jobType: 'FULL_TIME',
+  })
+  api((url, options) => {
+    if (url === '/api/job-search/tasks' && options?.method === 'POST') {
+      expect(JSON.parse(String(options.body))).toEqual({ keyword: 'Java', cityId: 'sz', sources: ['CODEFATHER'] })
+      return respond(snapshot({ sources: [{ source: 'CODEFATHER', status: 'ENDED', count: 1, hasMore: false }], jobs: [cfJob] }))
+    }
+    if (url === '/api/job-search/jd' && options?.method === 'POST') {
+      savedPayload = JSON.parse(String(options.body))
+      return respond({ materialId: 'jd-cf-1', created: true, source: { source: 'CODEFATHER', sourceId: '21695-0', url: cfJob.url, fetchedAt: cfJob.fetchedAt, contentEdited: false } })
+    }
+  })
+  await render()
+  for (const source of ['BOSS', 'LIEPIN', 'ZHAOPIN']) await body.get(`#job-search-platform-${source}`).setValue(false)
+  await search()
+  expect(body.text()).toContain('编程导航')
+  expect(body.get('[data-job-detail]').text()).toContain('编程导航招聘公告摘要')
+  await button('保存 JD').trigger('click'); await flushPromises()
+  expect((body.get('#job-jd-name').element as HTMLInputElement).value).toBe('星河科技－Java 后端工程师')
+  await body.get('#job-jd-form').trigger('submit'); await flushPromises()
+  expect(savedPayload).toMatchObject({ taskId: 't1', jobKey: 'CODEFATHER:21695-0', name: '星河科技－Java 后端工程师' })
 })

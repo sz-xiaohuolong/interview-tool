@@ -56,5 +56,24 @@ class JobSearchLifecycleTest {
         JobSourceGateway g=(source,k,c)->new JobSourceGateway.Cursor(){public JobSourceGateway.Batch next(){return new JobSourceGateway.Batch(List.of(job(source,1)),false);}public JobRecord detail(JobRecord j){entered.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}return j.withDescription("迟到正文","later");}public void close(){}};
         try(var s=new ClosingService(g)){String id=idle(s.service,s.service.create(input("BOSS")).id()).id();var pool=Executors.newSingleThreadExecutor();var future=pool.submit(()->s.service.detail(id,"BOSS:1"));assertThat(entered.await(2,TimeUnit.SECONDS)).isTrue();s.service.stop(id);release.countDown();assertThatThrownBy(()->future.get(2,TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);assertThat(s.service.get(id).jobs().getFirst().description()).isNull();pool.shutdownNow();}finally{release.countDown();}
     }
+    @Test void codefatherSourceIsAcceptedAndSupportsDetail() throws Exception {
+        JobSourceGateway g=(source,k,c)->new JobSourceGateway.Cursor(){
+            public JobSourceGateway.Batch next(){
+                var rec=new JobRecord("CODEFATHER:21695-0","CODEFATHER","21695-0","Java 后端工程师","合成科技","北京","北京",
+                        "https://example.com/apply","" ,null,null,null,"校招·26秋招",null,null,"2026-10-24T00:00:00Z",null,null);
+                return new JobSourceGateway.Batch(List.of(rec),false);
+            }
+            public JobRecord detail(JobRecord j){return j.withDescription("【编程导航招聘公告摘要】\n公司：合成科技","2026-10-24T00:01:00Z");}
+            public void close(){}
+        };
+        try(var s=new ClosingService(g)){
+            var t=idle(s.service,s.service.create(input("CODEFATHER")).id());
+            assertThat(t.sources().getFirst().source()).isEqualTo("CODEFATHER");
+            assertThat(t.sources().getFirst().status()).isEqualTo("ENDED");
+            assertThat(t.jobs()).extracting(JobRecord::key).containsExactly("CODEFATHER:21695-0");
+            var detailed=s.service.detail(t.id(),"CODEFATHER:21695-0");
+            assertThat(detailed.description()).contains("编程导航招聘公告摘要");
+        }
+    }
     record ClosingService(JobSearchService service) implements AutoCloseable {ClosingService(JobSourceGateway g){this(new JobSearchService(g,new JobCityCatalog()));}public void close(){service.close();}}
 }

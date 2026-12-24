@@ -1,5 +1,5 @@
 import { post, request } from '../api'
-export const jobSources = [{ value: 'BOSS', label: 'BOSS 直聘' }, { value: 'LIEPIN', label: '猎聘' }, { value: 'ZHAOPIN', label: '智联招聘' }] as const
+export const jobSources = [{ value: 'BOSS', label: 'BOSS 直聘' }, { value: 'LIEPIN', label: '猎聘' }, { value: 'ZHAOPIN', label: '智联招聘' }, { value: 'CODEFATHER', label: '编程导航' }] as const
 export type JobSource = typeof jobSources[number]['value']
 export const jobTypes = [
   { value: 'DAILY_INTERNSHIP', label: '日常实习' },

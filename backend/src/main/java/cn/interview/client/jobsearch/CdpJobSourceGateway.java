@@ -17,10 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.*;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 /** 复用 Chrome 正常会话读取岗位；不导出 Cookie、不访问调试 HTTP 端点。 */
-@Component
 public final class CdpJobSourceGateway implements JobSourceGateway {
     private static final Semaphore FOREGROUND=new Semaphore(1,true);
     private final ObjectMapper json;
