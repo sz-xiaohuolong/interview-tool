@@ -110,8 +110,8 @@ class CodefatherJobSourceGatewayTest {
         try (var cursor = gateway.open("CODEFATHER", "Java", "beijing")) {
             var batch = cursor.next();
             assertThat(headersSeen).containsExactly("1|/job/recruitment", "1|/job/recruitment");
-            assertThat(queries.get(0)).contains("queryType=all").contains("selectedCity=北京");
-            assertThat(queries.get(1)).contains("current=2").contains("queryType=all").contains("selectedCity=北京");
+            assertThat(queries.get(0)).doesNotContain("queryType=").contains("selectedCity=北京");
+            assertThat(queries.get(1)).contains("current=2").doesNotContain("queryType=").contains("selectedCity=北京");
             assertThat(batch.hasMore()).isFalse();
             // 星河科技命中 7 个岗位但每家最多 5 条；Java云厂商空岗位列表按公司名兜底保留 1 条
             assertThat(batch.jobs()).hasSize(6);
@@ -247,5 +247,128 @@ class CodefatherJobSourceGatewayTest {
         assertThatThrownBy(() -> gateway.open("CODEFATHER", "全部", "all", "INVALID"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("不支持的招聘类型");
+    }
+
+    @Test
+    void aggregatesMultipleKeywordsOrUnionWithRoundRobinAndPreservesSlashTags() throws Exception {
+        var callCount = new AtomicInteger();
+        String baseUrl = startServer(exchange -> {
+            int call = callCount.incrementAndGet();
+            if (call == 1) {
+                String payload = """
+                        {"initialData":[
+                          {"id":"401","companyName":"甲公司","industry":"互联网","locationList":["北京"],
+                           "positionList":["后端开发1","后端开发2","AI应用工程师"],"recruitType":1,"programmingType":1,"batch":"27秋招",
+                           "applyUrl":"https://example.com/401","createTime":1798073178000,"updateTime":1798073178000}
+                        ],"initialTotal":75,"initialParams":{"current":1,"pageSize":50,"queryType":"$undefined","recruitType":"$undefined","selectedCity":"$undefined"}}
+                        """;
+                send(exchange, 200, "text/x-component; charset=utf-8", rscWrap(payload));
+                return;
+            }
+            String payload2 = """
+                    {"initialData":[
+                      {"id":"402","companyName":"乙公司","industry":"AI","locationList":["上海"],
+                       "positionList":["Agent执行底座","人工智能/算法"],"recruitType":3,"programmingType":1,"batch":"实习",
+                       "applyUrl":"https://example.com/402","createTime":1798073178000,"updateTime":1798073178000}
+                    ],"initialTotal":75,"initialParams":{"current":2,"pageSize":50,"queryType":"$undefined","recruitType":"$undefined","selectedCity":"$undefined"}}
+                    """;
+            send(exchange, 200, "text/x-component; charset=utf-8", rscWrap(payload2));
+        });
+
+        var client = new CodefatherRecruitmentClient(json, baseUrl, "", 5, false);
+        var gateway = new CodefatherJobSourceGateway(client, new JobCityCatalog());
+        try (var cursor = gateway.open("CODEFATHER", "AI应用 Agent 后端", "all")) {
+            var batch = cursor.next();
+            assertThat(batch.jobs()).hasSize(4);
+            // 轮转交错确保前 3 条同时覆盖 AI应用、Agent、后端三个方向
+            assertThat(batch.jobs().subList(0, 3)).extracting(JobRecord::title)
+                    .containsExactlyInAnyOrder("AI应用工程师", "Agent执行底座", "后端开发1");
+        }
+
+        callCount.set(0);
+        try (var slashCursor = gateway.open("CODEFATHER", "人工智能/算法、后端开发", "all")) {
+            var batch = slashCursor.next();
+            assertThat(batch.jobs()).extracting(JobRecord::title)
+                    .containsExactlyInAnyOrder("人工智能/算法", "后端开发1", "后端开发2");
+        }
+    }
+
+    @Test
+    void fallsBackToAllJobTypesWhenProgrammingQueryHasZeroHits() throws Exception {
+        var seenQueries = new ArrayList<String>();
+        String baseUrl = startServer(exchange -> {
+            String rawQuery = exchange.getRequestURI().getRawQuery();
+            String decoded = rawQuery == null ? "" : URLDecoder.decode(rawQuery, StandardCharsets.UTF_8);
+            seenQueries.add(decoded);
+            if (!decoded.contains("queryType=all")) {
+                String emptyProg = """
+                        {"initialData":[
+                          {"id":"501","companyName":"科技公司","industry":"互联网","locationList":["北京"],
+                           "positionList":["后端开发"],"recruitType":3,"programmingType":1,"batch":"实习",
+                           "applyUrl":"https://example.com/501","createTime":1798073178000,"updateTime":1798073178000}
+                        ],"initialTotal":1,"initialParams":{"current":1,"pageSize":50,"queryType":"$undefined","recruitType":3,"selectedCity":"$undefined"}}
+                        """;
+                send(exchange, 200, "text/x-component; charset=utf-8", rscWrap(emptyProg));
+                return;
+            }
+            String allPayload = """
+                    {"initialData":[
+                      {"id":"502","companyName":"毕马威","industry":"金融","locationList":["北京"],
+                       "positionList":["风控"],"recruitType":3,"programmingType":2,"batch":"实习",
+                       "applyUrl":"https://example.com/502","createTime":1798073178000,"updateTime":1798073178000}
+                    ],"initialTotal":1,"initialParams":{"current":1,"pageSize":50,"queryType":"all","recruitType":3,"selectedCity":"$undefined"}}
+                    """;
+            send(exchange, 200, "text/x-component; charset=utf-8", rscWrap(allPayload));
+        });
+
+        var client = new CodefatherRecruitmentClient(json, baseUrl, "", 5, false);
+        var gateway = new CodefatherJobSourceGateway(client, new JobCityCatalog());
+        try (var cursor = gateway.open("CODEFATHER", "风控", "all", "INTERNSHIP")) {
+            var batch = cursor.next();
+            assertThat(seenQueries).hasSize(2);
+            assertThat(seenQueries.get(0)).doesNotContain("queryType=");
+            assertThat(seenQueries.get(1)).contains("queryType=all");
+            assertThat(batch.jobs()).extracting(JobRecord::title).containsExactly("风控");
+        }
+    }
+
+    @Test
+    void compositeGatewayAggregatesMultiKeywordsForCdpAndPreservesTwoWordCompoundQuery() {
+        var openedKeywords = new ArrayList<String>();
+        JobSourceGateway fakeCdp = (source, keyword, cityId) -> {
+            openedKeywords.add(keyword);
+            return new JobSourceGateway.Cursor() {
+                public JobSourceGateway.Batch next() {
+                    var j = new JobRecord(source + ":" + keyword, source, keyword, keyword + "岗位",
+                            "合成公司", "深圳", "深圳", "https://example.com/" + keyword,
+                            "", null, null, null, null, null, null, "2026-10-24T00:00:00Z", null, null);
+                    return new JobSourceGateway.Batch(List.of(j), false);
+                }
+                public JobRecord detail(JobRecord job) {
+                    return job.withDescription("来自游标:" + keyword, "2026-10-24T00:01:00Z");
+                }
+                public void close() {}
+            };
+        };
+        var composite = new CompositeJobSourceGateway(fakeCdp, fakeCdp);
+
+        try (var c1 = composite.open("BOSS", "AI应用 Agent 后端", "shenzhen")) {
+            var batch = c1.next();
+            assertThat(openedKeywords).containsExactly("AI应用", "Agent", "后端");
+            assertThat(batch.jobs()).extracting(JobRecord::sourceId).containsExactly("AI应用", "Agent", "后端");
+            assertThat(c1.detail(batch.jobs().get(1)).description()).isEqualTo("来自游标:Agent");
+        }
+
+        openedKeywords.clear();
+        try (var c2 = composite.open("BOSS", "Java 后端", "shenzhen")) {
+            c2.next();
+            assertThat(openedKeywords).containsExactly("Java 后端");
+        }
+
+        openedKeywords.clear();
+        try (var c3 = composite.open("BOSS", "AI应用、后端", "shenzhen")) {
+            c3.next();
+            assertThat(openedKeywords).containsExactly("AI应用", "后端");
+        }
     }
 }

@@ -441,3 +441,32 @@ it('支持按招聘类型（实习/校招/正式）发起搜索、恢复草稿�
   await render()
   expect((body.get('#job-recruit-type').element as HTMLSelectElement).value).toBe('CAMPUS')
 })
+it('支持多关键词聚合芯片预览、移除以及常用职位标签快捷点选', async () => {
+  let submitted: unknown
+  api((url, options) => {
+    if (url === '/api/job-search/tasks' && options?.method === 'POST') {
+      submitted = JSON.parse(String(options.body))
+      return respond(snapshot({ keyword: (submitted as any).keyword, sources: [{ source: 'CODEFATHER', status: 'ENDED', count: 1, hasMore: false }] }))
+    }
+  })
+  await render()
+  await body.get('#job-keyword').setValue('AI应用 Agent 后端')
+  await flushPromises()
+  expect(body.text()).toContain('将聚合 3 个关键词')
+  await body.get('[aria-label="移除关键词：Agent"]').trigger('click')
+  await flushPromises()
+  expect((body.get('#job-keyword').element as HTMLInputElement).value).toBe('AI应用 后端')
+  expect(body.text()).toContain('将聚合 2 个关键词')
+
+  const tagBtn = body.findAll('[aria-label="常用职位标签"] button').find(item => item.text().trim() === '人工智能/算法')!
+  await tagBtn.trigger('click'); await flushPromises()
+  expect((body.get('#job-keyword').element as HTMLInputElement).value).toBe('AI应用 后端 人工智能/算法')
+  expect(tagBtn.attributes('aria-pressed')).toBe('true')
+  await body.get('#job-city').setValue('深圳')
+  await body.get('#job-search-form').trigger('submit'); await flushPromises()
+  expect(submitted).toMatchObject({ keyword: 'AI应用 后端 人工智能/算法', cityId: 'sz' })
+
+  await tagBtn.trigger('click'); await flushPromises()
+  expect((body.get('#job-keyword').element as HTMLInputElement).value).toBe('AI应用 后端')
+  expect(tagBtn.attributes('aria-pressed')).toBe('false')
+})

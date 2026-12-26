@@ -8,6 +8,27 @@ export const jobTypes = [
   { value: 'FULL_TIME', label: '正式岗位' },
 ] as const
 export type JobType = typeof jobTypes[number]['value'] | 'UNKNOWN'
+export const codefatherPositionTags = [
+  '后端开发', '人工智能/算法', 'AI应用', 'Agent',
+  '前端开发', '研发工程师', '客户端开发', '测试',
+  '运维', '数据', '硬件工程师', '产品',
+] as const
+export function parseSearchKeywords(raw: string): string[] {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === '*' || trimmed === '全部') return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const part of trimmed.split(/[\s,，、;；|]+/)) {
+    const cleaned = part.trim()
+    if (!cleaned || cleaned === '*' || cleaned === '全部') continue
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(cleaned)
+    if (result.length >= 8) break
+  }
+  return result
+}
 export const recruitTypes = [
   { value: '', label: '全部类型' },
   { value: 'INTERNSHIP', label: '实习' },

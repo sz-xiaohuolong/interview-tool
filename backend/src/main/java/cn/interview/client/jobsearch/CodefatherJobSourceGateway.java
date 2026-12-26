@@ -10,22 +10,26 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 将编程导航的“公司公告级”招聘数据适配为 JobSourceGateway 的单岗游标。 */
+/** 将编程导航的“公司公告级”招聘数据适配为 JobSourceGateway 的单岗游标，支持多关键词 OR 聚合与轮转交错。 */
 public final class CodefatherJobSourceGateway implements JobSourceGateway {
     static final String SOURCE = "CODEFATHER";
     private static final int PAGE_SIZE = 50;
     private static final int TARGET_BATCH_SIZE = 20;
     private static final int MAX_SCAN_PAGES_PER_BATCH = 6;
+    private static final int MAX_EXTRA_COVERAGE_PAGES = 3;
     private static final int MAX_POSITIONS_PER_COMPANY = 5;
     private static final int MAX_RESULTS_PER_SOURCE = 100;
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
@@ -62,6 +66,8 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
         };
     }
 
+    private record ScoredRecord(JobRecord record, int directHits, int totalHits, int primaryTokenIndex, int order) {}
+
     private final class CodefatherCursor implements Cursor {
         private final String cityFilter;
         private final Integer upstreamRecruitType;
@@ -69,6 +75,8 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
         private final boolean matchAll;
         private final LinkedHashSet<String> seen = new LinkedHashSet<>();
         private final Map<String, RecruitmentItem> itemSnapshots = new ConcurrentHashMap<>();
+        private String upstreamJobType;
+        private boolean fallbackAllowed;
         private int upstreamPage = 1;
         private boolean upstreamExhausted;
         private volatile boolean closed;
@@ -76,51 +84,82 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
         CodefatherCursor(String keyword, String cityFilter, Integer upstreamRecruitType) {
             this.cityFilter = cityFilter == null ? "" : cityFilter.strip();
             this.upstreamRecruitType = upstreamRecruitType;
-            String cleaned = keyword == null ? "" : keyword.strip();
-            if (cleaned.isEmpty() || "*".equals(cleaned) || "全部".equals(cleaned)) {
-                this.tokens = List.of();
-                this.matchAll = true;
+            List<String> parsed = SearchKeywords.parse(keyword);
+            this.tokens = parsed.stream().map(t -> t.toLowerCase(Locale.ROOT)).toList();
+            this.matchAll = this.tokens.isEmpty();
+            // 社招在编程岗分类下为空，直接查询全量；其他类型优先编程岗（对齐官网默认视图并命中标准职位标签），无命中时回退全量。
+            if (Integer.valueOf(2).equals(upstreamRecruitType)) {
+                this.upstreamJobType = "all";
+                this.fallbackAllowed = false;
             } else {
-                this.tokens = List.of(cleaned.toLowerCase(Locale.ROOT).split("\\s+"));
-                this.matchAll = false;
+                this.upstreamJobType = "programming";
+                this.fallbackAllowed = !this.matchAll;
             }
         }
 
         @Override
         public synchronized Batch next() {
             ensureOpen();
-            var fresh = new ArrayList<JobRecord>();
+            var collected = new ArrayList<ScoredRecord>();
+            Set<Integer> coveredTokens = new HashSet<>();
             int scanned = 0;
+            int extraCoveragePages = 0;
+
             while (!upstreamExhausted
                     && scanned < MAX_SCAN_PAGES_PER_BATCH
-                    && fresh.size() < TARGET_BATCH_SIZE
                     && seen.size() < MAX_RESULTS_PER_SOURCE) {
+                if (collected.size() >= TARGET_BATCH_SIZE) {
+                    if (tokens.size() <= 1
+                            || coveredTokens.size() >= tokens.size()
+                            || extraCoveragePages >= MAX_EXTRA_COVERAGE_PAGES) {
+                        break;
+                    }
+                    extraCoveragePages++;
+                }
+
                 ensureOpen();
                 RecruitmentPage page = client.fetchPage(
-                        upstreamPage, PAGE_SIZE, upstreamRecruitType, "all", cityFilter.isEmpty() ? null : cityFilter);
+                        upstreamPage,
+                        PAGE_SIZE,
+                        upstreamRecruitType,
+                        upstreamJobType,
+                        cityFilter.isEmpty() ? null : cityFilter);
                 scanned++;
+
                 if (page.items().isEmpty()) {
                     upstreamExhausted = true;
-                    break;
-                }
-                for (RecruitmentItem item : page.items()) {
-                    for (JobRecord job : expandItem(item)) {
-                        if (seen.size() >= MAX_RESULTS_PER_SOURCE) break;
-                        if (seen.add(job.key())) {
-                            itemSnapshots.put(job.key(), item);
-                            fresh.add(job);
-                        }
-                    }
-                    if (seen.size() >= MAX_RESULTS_PER_SOURCE) break;
-                }
-                int loadedThrough = upstreamPage * page.pageSize();
-                if (loadedThrough >= page.total()) {
-                    upstreamExhausted = true;
                 } else {
-                    upstreamPage++;
+                    for (RecruitmentItem item : page.items()) {
+                        for (ScoredRecord scored : expandItem(item)) {
+                            if (seen.size() >= MAX_RESULTS_PER_SOURCE) break;
+                            if (seen.add(scored.record().key())) {
+                                itemSnapshots.put(scored.record().key(), item);
+                                collected.add(scored);
+                                if (scored.primaryTokenIndex() >= 0) {
+                                    coveredTokens.add(scored.primaryTokenIndex());
+                                }
+                            }
+                        }
+                        if (seen.size() >= MAX_RESULTS_PER_SOURCE) break;
+                    }
+                    int loadedThrough = upstreamPage * page.pageSize();
+                    if (loadedThrough >= page.total()) {
+                        upstreamExhausted = true;
+                    } else {
+                        upstreamPage++;
+                    }
+                }
+
+                if (upstreamExhausted && seen.isEmpty() && fallbackAllowed) {
+                    fallbackAllowed = false;
+                    upstreamJobType = "all";
+                    upstreamPage = 1;
+                    upstreamExhausted = false;
                 }
             }
-            return new Batch(List.copyOf(fresh), !upstreamExhausted && seen.size() < MAX_RESULTS_PER_SOURCE);
+
+            List<JobRecord> ordered = orderBatch(collected, tokens.size());
+            return new Batch(ordered, !upstreamExhausted && seen.size() < MAX_RESULTS_PER_SOURCE);
         }
 
         @Override
@@ -144,9 +183,7 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
             }
         }
 
-        private record IndexedPosition(int index, String name, int directHits) {}
-
-        private List<JobRecord> expandItem(RecruitmentItem item) {
+        private List<ScoredRecord> expandItem(RecruitmentItem item) {
             String company = safe(item.companyName());
             String companyMeta = String.join(" ",
                     company,
@@ -154,7 +191,6 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
                     safe(item.batch()),
                     String.join(" ", item.locations()));
             String companyMetaLower = companyMeta.toLowerCase(Locale.ROOT);
-            String companyNameLower = company.toLowerCase(Locale.ROOT);
 
             // 对公司下岗位去重并保留原始索引，确保跨页或重试时 sourceId 稳定不变。
             var uniquePositions = new LinkedHashMap<String, Integer>();
@@ -164,42 +200,57 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
             }
 
             if (uniquePositions.isEmpty()) {
-                if (!matchAll && !containsAll(companyMetaLower, tokens)) return List.of();
+                int metaHits = countHits(companyMetaLower, tokens);
+                if (!matchAll && metaHits == 0) return List.of();
+                int primary = matchAll ? 0 : firstHitIndex(companyMetaLower, tokens);
                 String title = (hasText(item.batch()) ? item.batch().strip() + " " : "") + "招聘岗位";
-                return List.of(toRecord(item, item.id(), title));
+                return List.of(new ScoredRecord(toRecord(item, item.id(), title), 0, metaHits, primary, 0));
             }
 
-            var matched = new ArrayList<IndexedPosition>();
+            var matched = new ArrayList<ScoredRecord>();
             for (var entry : uniquePositions.entrySet()) {
                 String posName = entry.getKey();
+                int originalIndex = entry.getValue();
                 String posLower = posName.toLowerCase(Locale.ROOT);
                 String combined = posLower + " " + companyMetaLower;
-                if (matchAll || containsAll(combined, tokens)) {
-                    int directHits = 0;
-                    for (String token : tokens) {
-                        if (posLower.contains(token)) directHits++;
+                int directHits = countHits(posLower, tokens);
+                int totalHits = countHits(combined, tokens);
+                if (!matchAll && totalHits == 0) continue;
+                int primary = matchAll ? 0 : (directHits > 0 ? firstHitIndex(posLower, tokens) : firstHitIndex(combined, tokens));
+                JobRecord record = toRecord(item, item.id() + "-" + originalIndex, posName);
+                matched.add(new ScoredRecord(record, directHits, totalHits, primary, originalIndex));
+            }
+
+            if (matched.isEmpty()) return List.of();
+            matched.sort(Comparator.comparingInt(ScoredRecord::directHits).reversed()
+                    .thenComparingInt(ScoredRecord::totalHits).reversed()
+                    .thenComparingInt(ScoredRecord::order));
+
+            if (matched.size() <= MAX_POSITIONS_PER_COMPANY || tokens.size() <= 1) {
+                return matched.subList(0, Math.min(matched.size(), MAX_POSITIONS_PER_COMPANY));
+            }
+
+            // 同公司超限时优先保留多词同时命中条目，再按主命中词元轮转各取，避免高频词挤掉稀缺词。
+            var chosen = new ArrayList<ScoredRecord>(MAX_POSITIONS_PER_COMPANY);
+            var buckets = new LinkedHashMap<Integer, ArrayDeque<ScoredRecord>>();
+            for (ScoredRecord sr : matched) {
+                if (sr.directHits() >= 2 && chosen.size() < MAX_POSITIONS_PER_COMPANY) {
+                    chosen.add(sr);
+                } else {
+                    buckets.computeIfAbsent(sr.primaryTokenIndex(), k -> new ArrayDeque<>()).add(sr);
+                }
+            }
+            while (chosen.size() < MAX_POSITIONS_PER_COMPANY) {
+                boolean progressed = false;
+                for (var queue : buckets.values()) {
+                    if (!queue.isEmpty() && chosen.size() < MAX_POSITIONS_PER_COMPANY) {
+                        chosen.add(queue.removeFirst());
+                        progressed = true;
                     }
-                    matched.add(new IndexedPosition(entry.getValue(), posName, directHits));
                 }
+                if (!progressed) break;
             }
-
-            if (matched.isEmpty()) {
-                if (!containsAll(companyNameLower, tokens)) return List.of();
-                for (var entry : uniquePositions.entrySet()) {
-                    matched.add(new IndexedPosition(entry.getValue(), entry.getKey(), 0));
-                }
-            } else {
-                matched.sort(Comparator.comparingInt(IndexedPosition::directHits).reversed()
-                        .thenComparingInt(IndexedPosition::index));
-            }
-
-            var records = new ArrayList<JobRecord>();
-            int limit = Math.min(matched.size(), MAX_POSITIONS_PER_COMPANY);
-            for (int i = 0; i < limit; i++) {
-                IndexedPosition chosen = matched.get(i);
-                records.add(toRecord(item, item.id() + "-" + chosen.index(), chosen.name()));
-            }
-            return records;
+            return chosen;
         }
 
         private JobRecord toRecord(RecruitmentItem item, String sourceId, String title) {
@@ -232,6 +283,55 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
                     publishedAt,
                     jobType);
         }
+    }
+
+    private static List<JobRecord> orderBatch(List<ScoredRecord> collected, int tokenCount) {
+        if (tokenCount <= 1 || collected.size() <= 1) {
+            return collected.stream().map(ScoredRecord::record).toList();
+        }
+        var multiHit = new ArrayList<ScoredRecord>();
+        var buckets = new ArrayList<ArrayDeque<ScoredRecord>>(tokenCount);
+        for (int i = 0; i < tokenCount; i++) buckets.add(new ArrayDeque<>());
+
+        for (ScoredRecord sr : collected) {
+            if (sr.directHits() >= 2) {
+                multiHit.add(sr);
+            } else {
+                int idx = Math.max(0, Math.min(tokenCount - 1, sr.primaryTokenIndex()));
+                buckets.get(idx).add(sr);
+            }
+        }
+        multiHit.sort(Comparator.comparingInt(ScoredRecord::directHits).reversed()
+                .thenComparingInt(ScoredRecord::totalHits).reversed());
+
+        var result = new ArrayList<JobRecord>(collected.size());
+        for (ScoredRecord sr : multiHit) result.add(sr.record());
+        while (result.size() < collected.size()) {
+            boolean progressed = false;
+            for (var queue : buckets) {
+                if (!queue.isEmpty()) {
+                    result.add(queue.removeFirst().record());
+                    progressed = true;
+                }
+            }
+            if (!progressed) break;
+        }
+        return List.copyOf(result);
+    }
+
+    private static int countHits(String haystack, List<String> tokens) {
+        int hits = 0;
+        for (String token : tokens) {
+            if (haystack.contains(token)) hits++;
+        }
+        return hits;
+    }
+
+    private static int firstHitIndex(String haystack, List<String> tokens) {
+        for (int i = 0; i < tokens.size(); i++) {
+            if (haystack.contains(tokens.get(i))) return i;
+        }
+        return 0;
     }
 
     private static String buildDetailText(JobRecord job, RecruitmentItem item, Optional<String> fetchedText) {
@@ -332,13 +432,6 @@ public final class CodefatherJobSourceGateway implements JobSourceGateway {
     private static String cleanHttpUrl(String raw) {
         URI uri = CodefatherRecruitmentClient.validateApplyUri(raw);
         return uri == null ? "" : uri.toString();
-    }
-
-    private static boolean containsAll(String haystack, List<String> tokens) {
-        for (String token : tokens) {
-            if (!haystack.contains(token)) return false;
-        }
-        return true;
     }
 
     private static String formatTime(long epochMs) {
