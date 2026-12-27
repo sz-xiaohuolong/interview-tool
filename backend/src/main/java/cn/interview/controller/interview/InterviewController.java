@@ -46,6 +46,11 @@ public class InterviewController {
     return service.agentPracticeOptions(body);
   }
 
+  @GetMapping("/interviews/agent-coverage")
+  public Object agentCoverage(@RequestParam(required = false) String level) {
+    return service.agentCoverage(level);
+  }
+
   @PostMapping({"/interviews/{id}/{action}", "/v3/sessions/{id}/{action}"})
   public Object action(
       @PathVariable String id, @PathVariable String action, @RequestBody JsonNode body) {

@@ -357,4 +357,43 @@ class AgentPracticePlannerTest {
     assertThat(coverage.path("items").get(0).path("questionId").asText()).isEqualTo("q-main");
     assertThat(coverage.path("items").get(0).path("rootQuestionId").asText()).isEqualTo("plan-1");
   }
+
+  @Test void 全局覆盖汇总按职级过滤并排除Mock删除与未展示计划题且不泄露内部边界() {
+    var junior = history("2026-03-01T10:00:00Z", "QUICK", "arc-1");
+    junior.withArray("messages").addObject().put("role", "USER").put("questionId", "q-2026-03-01T10:00:00Z").put("content", "已作答");
+    junior.withArray("messages").addObject().put("role", "ASSISTANT").put("questionId", "q-ctx").put("pointId", "ctx-1")
+        .put("pointTheme", "AGENT_CONTEXT_MEMORY").put("createdAt", "2026-03-01T10:05:00Z");
+    junior.set("questions", json.createArrayNode().addObject().put("pointId", "tool-1"));
+    store.save(junior);
+
+    var senior = history("2026-03-02T10:00:00Z", "QUICK", "rag-1");
+    senior.put("level", "SENIOR");
+    store.save(senior);
+
+    var mock = history("2026-03-03T10:00:00Z", "QUICK", "eval-1");
+    mock.put("mock", true);
+    store.save(mock);
+
+    var deleted = history("2026-03-04T10:00:00Z", "QUICK", "framework-1");
+    deleted.put("deletedAt", "2026-03-04T11:00:00Z");
+    store.save(deleted);
+
+    var all = planner.coverageSummary("ALL");
+    assertThat(all.path("level").asText()).isEqualTo("ALL");
+    assertThat(all.path("totalPoints").asInt()).isEqualTo(18);
+    assertThat(all.path("practicedPoints").asInt()).isEqualTo(3);
+    assertThat(all.path("answeredPoints").asInt()).isEqualTo(1);
+    assertThat(all.path("sessionCount").asInt()).isEqualTo(2);
+    assertThat(all.toString()).doesNotContain("evaluationBoundary", "followupDirections", "说明合成场景");
+
+    var onlyJunior = planner.coverageSummary("JUNIOR");
+    assertThat(onlyJunior.path("practicedPoints").asInt()).isEqualTo(2);
+    assertThat(onlyJunior.path("answeredPoints").asInt()).isEqualTo(1);
+    assertThat(onlyJunior.path("sessionCount").asInt()).isEqualTo(1);
+    assertThat(onlyJunior.path("themes").get(0).path("points").get(0).path("status").asText()).isEqualTo("ANSWERED");
+    assertThat(onlyJunior.path("themes").get(1).path("points").get(0).path("status").asText()).isEqualTo("ASKED");
+    assertThat(onlyJunior.path("themes").get(2).path("points").get(0).path("status").asText()).isEqualTo("UNPRACTICED");
+
+    assertThatThrownBy(() -> planner.coverageSummary("EXPERT")).isInstanceOf(ApiException.class).hasMessageContaining("目标职级");
+  }
 }

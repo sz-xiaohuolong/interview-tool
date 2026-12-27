@@ -224,3 +224,42 @@ export interface InterviewStatus { enabled: boolean; provider: string; configure
 export type InterviewSessionSummary = Pick<InterviewSession, 'id' | 'status' | 'phase' | 'role' | 'level' | 'createdAt' | 'updatedAt' | 'mock' | 'resumeId' | 'jdId' | 'sessionType' | 'answerCount'>
 export interface MutationBody { requestId: string; expectedRevision: number; [key: string]: unknown }
 export type SessionAction = 'confirm' | 'corrections' | 'answers' | 'next' | 'skip-stage' | 'retry' | 'cancel' | 'finish' | 'refresh' | 'transcription-wait' | 'transcription-resume' | 'continue-without-source'
+
+export type AgentCoverageLevel = 'ALL' | 'INTERN' | 'JUNIOR' | 'SENIOR'
+
+export interface AgentCoveragePoint {
+  id: string
+  title: string
+  status: 'UNPRACTICED' | 'ASKED' | 'ANSWERED'
+  askedCount: number
+  answeredCount: number
+  seedCount: number
+  usedSeedCount: number
+  lastAskedAt?: string
+  lastSessionId?: string
+}
+
+export interface AgentCoverageTheme {
+  id: string
+  label: string
+  totalPoints: number
+  practicedPoints: number
+  answeredPoints: number
+  seedCount: number
+  lastAskedAt?: string
+  points: AgentCoveragePoint[]
+}
+
+export interface AgentCoverageSummary {
+  level: AgentCoverageLevel
+  totalPoints: number
+  practicedPoints: number
+  answeredPoints: number
+  sessionCount: number
+  seedCatalog: {
+    total: number
+    mappedPoints: number
+    sources: { name: string; count: number }[]
+  }
+  themes: AgentCoverageTheme[]
+}

@@ -202,7 +202,10 @@ function sourceIds(f: ReviewFinding) {
 function seedUrl(value?: string) {
   try {
     const url = new URL(value || '')
-    return url.protocol === 'https:' && url.hostname === 'javabetter.cn' && !url.username && !url.password && !url.port && url.pathname.startsWith('/ai/video/') ? url.href : ''
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search) return ''
+    if (url.hostname === 'javabetter.cn' && url.pathname.startsWith('/ai/video/')) return url.href
+    if (url.hostname === 'www.mianshiya.com' && url.pathname.startsWith('/bank/') && url.pathname.includes('/question/')) return url.href
+    return ''
   } catch { return '' }
 }
 function seedDifficulty(value?: string) {

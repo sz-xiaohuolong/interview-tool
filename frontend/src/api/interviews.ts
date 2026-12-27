@@ -1,5 +1,5 @@
 import { request } from '../api'
-import type { AgentPracticeOptions, AgentPracticeOptionsRequest, InterviewConfig, InterviewSession, InterviewSessionSummary, MutationBody, SessionAction, InterviewStatus } from '../models/interview'
+import type { AgentCoverageLevel, AgentCoverageSummary, AgentPracticeOptions, AgentPracticeOptionsRequest, InterviewConfig, InterviewSession, InterviewSessionSummary, MutationBody, SessionAction, InterviewStatus } from '../models/interview'
 
 export function requestId() { return crypto.randomUUID() }
 export const getInterviewStatus = () => request<InterviewStatus>('/interviews/status')
@@ -9,6 +9,10 @@ export const deleteSession = (id: string) => request<void>(`/interviews/${encode
 export const getAgentPracticeOptions = (config: AgentPracticeOptionsRequest) => request<AgentPracticeOptions>('/interviews/agent-practice-options', {
   method: 'POST', body: JSON.stringify(config), signal: AbortSignal.timeout(12000),
 })
+export const getAgentCoverage = (level: AgentCoverageLevel = 'ALL') => {
+  const query = level === 'ALL' ? '' : `?level=${encodeURIComponent(level)}`
+  return request<AgentCoverageSummary>(`/interviews/agent-coverage${query}`, { signal: AbortSignal.timeout(8000) })
+}
 
 export function createSession(config: InterviewConfig, id: string) {
   return request<InterviewSession>('/interviews', {

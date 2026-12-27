@@ -34,8 +34,10 @@ class SeedQuestionPlannerTest {
     ObjectNode next;
     while ((next = seeds.choose("workflow-autonomy-boundary", "JUNIOR", used)) != null)
       assertThat(used.add(next.path("id").asText())).isTrue();
-    assertThat(used).hasSize(4);
+    assertThat(used).hasSize(seeds.countForPoint("workflow-autonomy-boundary"));
+    assertThat(used.size()).isGreaterThanOrEqualTo(4);
     assertThat(seeds.choose("workflow-autonomy-boundary", "JUNIOR", used)).isNull();
+    assertThat(seeds.choose("tool-result-information-budget", "JUNIOR", Set.of()).path("source").asText()).isEqualTo("面试鸭");
     assertThat(seeds.choose("tenant-memory-namespace", "JUNIOR", Set.of())).isNull();
   }
 

@@ -1,21 +1,25 @@
-# JavaBetter 原题素材与覆盖清单
+# Agent 原题素材与覆盖清单
 
-核对日期：2026-10-21。目标岗位：大模型应用 / Agent 开发工程师。来源：[JavaBetter Agent 专题](https://javabetter.cn/ai/video/)。本目录保存题名、稳定身份、链接、难度及能力映射，不保存网站答案；原题版权归来源作者。难度为本项目按工程深度给出的选题参考，不是网站评级。
+最近扩展与核对日期：2026-12-27。目标岗位：大模型应用 / Agent 开发工程师。本目录保存题名、稳定身份、链接、难度及能力映射，不保存网站答案；原题版权归各来源作者。难度为本项目按工程深度给出的选题参考，不是网站评级。
 
-60 道不同原题已逐页通过 HTTPS 读取核对题名，映射 31/60 个考点。保留原能力目录全部 60 项；素材数量、映射数量、实际已问和已答是不同口径。未映射及素材用完时继续动态出题，不能据此推断用户能力不足。原始网页只暂存本机临时目录，不提交正文。
+当前共接入两份受控原题索引（合计 **96 道** 不同原题，映射 **37 / 60** 个受控考点）：
+- `javabetter-agent.json`（60 题，来源：[JavaBetter Agent 专题](https://javabetter.cn/ai/video/)，核对日期 2026-10-21）
+- `mianshiya-agent.json`（36 题，来源：[面试鸭 AI Agent 智能体题库](https://www.mianshiya.com/bank/2052284728362414082)，核对日期 2026-12-27，经去重筛选并新补齐 6 个空白考点）
 
-`javabetter-agent.json` 是可执行素材唯一事实源。`SeedQuestionCatalogTest` 校验数量、身份唯一、链接、难度、无答案字段以及所有考点引用；`SeedQuestionPlannerTest` 校验难度选择、历史排除、素材耗尽及动态回退；实际会话测试验证消息/复盘和重新读取快照。
+保留原能力目录全部 60 项；素材数量、映射数量、实际已问和已答是不同口径。未映射及素材用完时继续动态出题，不能据此推断用户能力不足。
 
-## 主题覆盖
+`SeedQuestionCatalog` 聚合加载上述 JSON 文件，`SeedQuestionCatalogTest` 校验跨文件身份唯一、链接白名单、难度、无答案字段以及所有考点引用；`SeedQuestionPlannerTest` 校验难度选择、历史排除、素材耗尽及动态回退。
 
-| 主题 | 有映射考点 / 总考点 | 素材数 |
+## 主题覆盖（聚合）
+
+| 主题 | 有映射考点 / 总考点 | 素材数（含跨考点复用） |
 |---|---|---|
-| AGENT_ARCHITECTURE | 8 / 10 | 18 |
-| AGENT_CONTEXT_MEMORY | 8 / 10 | 19 |
-| AGENT_HARNESS_TOOL | 7 / 10 | 10 |
+| AGENT_ARCHITECTURE | 10 / 10 | 33 |
+| AGENT_CONTEXT_MEMORY | 8 / 10 | 23 |
+| AGENT_HARNESS_TOOL | 9 / 10 | 21 |
 | AGENT_RAG | 3 / 10 | 3 |
-| AGENT_EVALUATION | 2 / 10 | 2 |
-| AGENT_FRAMEWORK | 3 / 10 | 8 |
+| AGENT_EVALUATION | 4 / 10 | 4 |
+| AGENT_FRAMEWORK | 3 / 10 | 14 |
 
 ## 原题映射
 
@@ -82,17 +86,13 @@
 | `jb-agent-hallucination-governance` | [Agent 出现幻觉怎么治理？](https://javabetter.cn/ai/video/agent-hallucination-governance.html) | `retrieved-evidence-claim-alignment` | HARD |
 | `jb-deepseek-outage-agent-fallback` | [DeepSeek 宕机 5 小时赔付 7 天账单，如何应对 API 的单点依赖？](https://javabetter.cn/ai/video/deepseek-outage-agent-fallback.html) | `model-routing-semantic-fallback` | HARD |
 
-## 暂未映射的考点
+## 暂未映射的考点（23 项）
 
 这些考点继续使用原动态出题，不强行关联主题相近的文章。
 
-- `dependency-aware-parallelism`：任务依赖与受限并行
-- `handoff-conversation-ownership`：委派执行与会话移交
 - `tenant-memory-namespace`：跨线程记忆与租户隔离
 - `memory-write-trust-gate`：记忆写入的可信边界
-- `untrusted-tool-output-boundary`：不可信工具结果中的指令
 - `duplicate-tool-write-idempotency`：写工具重试与业务幂等
-- `tool-result-information-budget`：工具结果的信息密度
 - `source-ingestion-integrity`：资料导入与正文完整性
 - `embedding-index-migration`：嵌入模型变更与索引迁移
 - `conversation-query-rewriting`：多轮问题改写与检索意图
@@ -102,11 +102,9 @@
 - `index-update-delete-propagation`：文档更新删除与检索一致性
 - `paired-baseline-regression-experiment`：同批样本的基线与策略对照
 - `stochastic-run-reliability`：随机执行的重复性与稳定性
-- `outcome-trajectory-evaluation`：任务结果与执行路径的分别评估
 - `judge-human-calibration`：模型评分器与人工校准
 - `retrieval-generation-error-isolation`：检索与生成质量的分层归因
 - `rubric-grounded-evaluation-feedback`：可复核评分规则与依据
-- `adversarial-tool-permission-regression`：工具权限与恶意输入回归
 - `evaluation-holdout-contamination`：保留样本与评测污染
 - `advisor-chain-order`：Advisor 顺序与上下文处理
 - `structured-output-business-validation`：结构化输出后的业务验证

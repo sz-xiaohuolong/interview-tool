@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSession, deleteSession, getAgentPracticeOptions, getSession, getInterviewStatus, listSessions, mutateSession } from './interviews'
+import { createSession, deleteSession, getAgentCoverage, getAgentPracticeOptions, getSession, getInterviewStatus, listSessions, mutateSession } from './interviews'
 import type { SessionAction } from '../models/interview'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -97,4 +97,15 @@ it('Agent 复习预检使用专用同源 POST，输入只携带选题配置', as
   const fetcher = mockEndpoint('/api/interviews/agent-practice-options', result)
   await expect(getAgentPracticeOptions(options)).resolves.toEqual(result)
   expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/interviews/agent-practice-options', expect.objectContaining({ method: 'POST', credentials: 'same-origin', body: JSON.stringify(options) }))
+})
+
+it('Agent 考点覆盖汇总走同源 GET 并按职级拼接查询参数', async () => {
+  const payload = { level: 'ALL', totalPoints: 60, practicedPoints: 2, answeredPoints: 1, sessionCount: 1, seedCatalog: { total: 96, mappedPoints: 37, sources: [] }, themes: [] }
+  const fetcherAll = mockEndpoint('/api/interviews/agent-coverage', payload)
+  await expect(getAgentCoverage()).resolves.toEqual(payload)
+  expect(fetcherAll).toHaveBeenCalledExactlyOnceWith('/api/interviews/agent-coverage', expect.objectContaining({ credentials: 'same-origin' }))
+
+  const fetcherJunior = mockEndpoint('/api/interviews/agent-coverage?level=JUNIOR', { ...payload, level: 'JUNIOR' })
+  await expect(getAgentCoverage('JUNIOR')).resolves.toMatchObject({ level: 'JUNIOR' })
+  expect(fetcherJunior).toHaveBeenCalledExactlyOnceWith('/api/interviews/agent-coverage?level=JUNIOR', expect.objectContaining({ credentials: 'same-origin' }))
 })

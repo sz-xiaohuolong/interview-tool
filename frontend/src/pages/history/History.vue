@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ArrowRight, ArrowUpRight, Play, Trash2 } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowRight, ArrowUpRight, Compass, History as HistoryIcon, Play, Trash2 } from 'lucide-vue-next'
 import { request, errorMessage } from '../../api'
 import type { Session } from '../../types'
 import { dateTime } from '../../format'
@@ -11,14 +11,36 @@ import type { InterviewSessionSummary } from '../../models/interview'
 import Notice from '../../components/common/Notice.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
 import LoadingState from '../../components/common/LoadingState.vue'
+import HistoryOverviewDashboard from '../../components/history/HistoryOverviewDashboard.vue'
+import AgentCoverageDashboard from '../../components/history/AgentCoverageDashboard.vue'
 
 const sessions = ref<Session[]>([])
 const loading = ref(true)
 const error = ref('')
 const filter = ref<'all' | 'active' | 'done'>('all')
 const deletingKey = ref('')
+const route = useRoute()
 const router = useRouter()
 const comprehensiveSessions = ref<InterviewSessionSummary[]>([])
+const interviewEnabled = computed(() => router.getRoutes().some(r => r.path === '/interviews/:id'))
+const activeView = ref<'records' | 'coverage'>(route.query.tab === 'coverage' && interviewEnabled.value ? 'coverage' : 'records')
+const coverageRefreshKey = ref(0)
+
+watch(() => route.query.tab, (tab) => {
+  if (tab === 'coverage' && interviewEnabled.value) activeView.value = 'coverage'
+  else if (tab === 'records' || !tab) activeView.value = 'records'
+})
+
+function switchView(next: 'records' | 'coverage') {
+  activeView.value = next
+  const targetTab = next === 'coverage' ? 'coverage' : undefined
+  if (route.query.tab !== targetTab) {
+    const query = { ...route.query }
+    if (targetTab) query.tab = targetTab
+    else delete query.tab
+    void router.replace({ query })
+  }
+}
 
 const tabs: { id: 'all' | 'active' | 'done'; name: string }[] = [
   { id: 'all', name: '全部练习' },
@@ -54,7 +76,7 @@ function badgeClass(record: InterviewRecord): string {
 
 onMounted(async () => {
   // 综合面试 启动时先注册路由；旧入口继续只加载旧接口。
-  const enabled = router.getRoutes().some(route => route.path === '/interviews/:id')
+  const enabled = interviewEnabled.value
   const results = await Promise.allSettled([
     request<Session[]>('/sessions').then(value => { sessions.value = value }),
     ...(enabled ? [listSessions().then(value => { comprehensiveSessions.value = value })] : []),
@@ -72,6 +94,7 @@ async function deleteSession(session: { id: string; role: string; source: 'legac
     if (session.source === 'interview') {
       await deleteComprehensiveSession(session.id)
       comprehensiveSessions.value = comprehensiveSessions.value.filter(item => item.id !== session.id)
+      coverageRefreshKey.value++
     } else {
       await request(`/sessions/${encodeURIComponent(session.id)}`, { method: 'DELETE' })
       sessions.value = sessions.value.filter(item => item.id !== session.id)
@@ -86,17 +109,48 @@ async function deleteSession(session: { id: string; role: string; source: 'legac
     <header class="history-hero">
       <div class="page-heading">
         <h1>每一次练习，都有迹可循。</h1>
-        <p>继续上次的对话，或回看你的表达与进步。</p>
+        <p>继续上次的对话，或通过仪表盘回看你的练习节奏与考点覆盖。</p>
       </div>
-      <RouterLink to="/configure/quick" class="btn btn-ink history-start">
-        开始练习
-        <ArrowRight :size="16" aria-hidden="true" />
-      </RouterLink>
+      <div class="history-hero-actions">
+        <div v-if="interviewEnabled" class="history-view-switch" role="group" aria-label="历史页面视角切换">
+          <button
+            type="button"
+            class="view-switch-btn"
+            :class="{ active: activeView === 'records' }"
+            :aria-pressed="activeView === 'records'"
+            data-history-view="records"
+            @click="switchView('records')"
+          >
+            <HistoryIcon :size="14" aria-hidden="true" />
+            <span>练习历史</span>
+          </button>
+          <button
+            type="button"
+            class="view-switch-btn"
+            :class="{ active: activeView === 'coverage' }"
+            :aria-pressed="activeView === 'coverage'"
+            data-history-view="coverage"
+            @click="switchView('coverage')"
+          >
+            <Compass :size="14" aria-hidden="true" />
+            <span>Agent 考点覆盖</span>
+          </button>
+        </div>
+        <RouterLink to="/configure/quick" class="btn btn-ink history-start">
+          开始练习
+          <ArrowRight :size="16" aria-hidden="true" />
+        </RouterLink>
+      </div>
     </header>
 
     <Notice :message="error" kind="error" />
 
-    <div class="history-toolbar">
+    <AgentCoverageDashboard v-if="activeView === 'coverage' && interviewEnabled" :refresh-key="coverageRefreshKey" />
+
+    <template v-else>
+      <HistoryOverviewDashboard v-if="!loading && allRecords.length" :records="allRecords" />
+
+      <div class="history-toolbar">
       <div class="tabs seg history-tabs" role="group" aria-label="面试记录筛选">
         <button
           v-for="tab in tabs"
@@ -183,6 +237,7 @@ async function deleteSession(session: { id: string; role: string; source: 'legac
         </li>
       </ul>
     </section>
+    </template>
   </div>
 </template>
 
@@ -211,6 +266,47 @@ async function deleteSession(session: { id: string; role: string; source: 'legac
 }
 .history-start {
   flex: none;
+}
+.history-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.history-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 99px;
+  background: rgba(38, 60, 80, 0.08);
+  box-shadow: inset 0 1px 2px rgba(30, 50, 70, 0.09);
+}
+.view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s var(--ease-ui), color 0.16s var(--ease-ui), box-shadow 0.16s var(--ease-ui);
+}
+.view-switch-btn:hover:not(.active) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.45);
+}
+.view-switch-btn.active {
+  color: var(--ink);
+  font-weight: 600;
+  background: linear-gradient(180deg, #fff, #f4f7f9);
+  box-shadow: 0 0 0 1px rgba(30, 52, 72, 0.05), 0 2px 6px rgba(30, 52, 72, 0.14);
 }
 
 .history-toolbar {

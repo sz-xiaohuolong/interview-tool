@@ -354,5 +354,113 @@ public final class AgentPracticePlanner {
         .put("newCount", items.size() - reviewCount).put("reviewCount", reviewCount);
   }
 
+  private static final class PointStats {
+    int askedCount;
+    int answeredCount;
+    Instant lastAskedAt = Instant.MIN;
+    String lastSessionId;
+    final Set<String> usedSeedIds = new HashSet<>();
+  }
+
+  /** 汇总历史 Agent 考点覆盖情况，仅公开考点标题与真实统计，不暴露内部场景或评分边界。 */
+  public ObjectNode coverageSummary(String requestedLevel) {
+    String level = (requestedLevel == null || requestedLevel.isBlank()) ? "ALL" : requestedLevel.trim().toUpperCase(java.util.Locale.ROOT);
+    if (!Set.of("ALL", "INTERN", "JUNIOR", "SENIOR").contains(level))
+      throw ApiException.bad("请选择有效目标职级");
+    var statsByPoint = new HashMap<String, PointStats>();
+    int sessionCount = 0;
+    for (var session : store.list()) {
+      if (session.hasNonNull("deletedAt") || session.path("mock").asBoolean()
+          || !isAgentRole(session.path("role").asText())) continue;
+      if (!level.equals("ALL") && !session.path("level").asText("JUNIOR").equals(level)) continue;
+      var answeredQids = new HashSet<String>();
+      for (var message : session.path("messages"))
+        if (message.path("role").asText().equals("USER") && !message.path("content").asText().isBlank())
+          answeredQids.add(message.path("questionId").asText());
+      var sessionPoints = new LinkedHashMap<String, Instant>();
+      var sessionAnswered = new HashSet<String>();
+      var sessionSeeds = new HashMap<String, Set<String>>();
+      for (var message : session.path("messages")) {
+        var point = reliablePoint(message);
+        if (point == null) continue;
+        String pointId = id(point);
+        Instant ts = askedAt(message, session);
+        sessionPoints.merge(pointId, ts, (a, b) -> a.compareTo(b) >= 0 ? a : b);
+        if (answeredQids.contains(message.path("questionId").asText())) sessionAnswered.add(pointId);
+        if (message.hasNonNull("seedQuestionId") && !message.path("seedQuestionId").asText().isBlank())
+          sessionSeeds.computeIfAbsent(pointId, ignored -> new HashSet<>()).add(message.path("seedQuestionId").asText());
+      }
+      if (sessionPoints.isEmpty()) continue;
+      sessionCount++;
+      String sid = session.path("id").asText();
+      sessionPoints.forEach((pointId, ts) -> {
+        var st = statsByPoint.computeIfAbsent(pointId, ignored -> new PointStats());
+        st.askedCount++;
+        if (sessionAnswered.contains(pointId)) st.answeredCount++;
+        if (ts.compareTo(st.lastAskedAt) >= 0) {
+          st.lastAskedAt = ts;
+          st.lastSessionId = sid;
+        }
+        var usedSeeds = sessionSeeds.get(pointId);
+        if (usedSeeds != null) st.usedSeedIds.addAll(usedSeeds);
+      });
+    }
+    var themeLabels = new LinkedHashMap<String, String>();
+    for (var theme : catalog.publicView().path("themes"))
+      themeLabels.put(theme.path("id").asText(), theme.path("label").asText());
+    var pointsByTheme = new LinkedHashMap<String, List<ObjectNode>>();
+    for (String themeId : AgentTopicCatalog.THEME_IDS) pointsByTheme.put(themeId, new ArrayList<>());
+    for (var point : catalog.points())
+      pointsByTheme.computeIfAbsent(point.path("theme").asText(), ignored -> new ArrayList<>()).add(point);
+
+    var result = json.createObjectNode().put("level", level);
+    var themesArray = result.putArray("themes");
+    int totalPoints = 0, practicedPoints = 0, answeredPoints = 0;
+    for (var entry : pointsByTheme.entrySet()) {
+      String themeId = entry.getKey();
+      var themePoints = entry.getValue();
+      var themeNode = themesArray.addObject()
+          .put("id", themeId)
+          .put("label", themeLabels.getOrDefault(themeId, themeId));
+      var pointIdsInTheme = new HashSet<String>();
+      int themePracticed = 0, themeAnswered = 0;
+      Instant themeLastAsked = Instant.MIN;
+      var pointsArray = themeNode.putArray("points");
+      for (var point : themePoints) {
+        String pid = id(point);
+        pointIdsInTheme.add(pid);
+        totalPoints++;
+        var st = statsByPoint.get(pid);
+        int asked = st == null ? 0 : st.askedCount;
+        int answered = st == null ? 0 : st.answeredCount;
+        String status = asked == 0 ? "UNPRACTICED" : answered > 0 ? "ANSWERED" : "ASKED";
+        if (asked > 0) { themePracticed++; practicedPoints++; }
+        if (answered > 0) { themeAnswered++; answeredPoints++; }
+        if (st != null && st.lastAskedAt.compareTo(themeLastAsked) > 0) themeLastAsked = st.lastAskedAt;
+        var pNode = pointsArray.addObject()
+            .put("id", pid)
+            .put("title", point.path("title").asText())
+            .put("status", status)
+            .put("askedCount", asked)
+            .put("answeredCount", answered)
+            .put("seedCount", seeds.countForPoint(pid))
+            .put("usedSeedCount", st == null ? 0 : st.usedSeedIds.size());
+        if (st != null && !st.lastAskedAt.equals(Instant.MIN)) pNode.put("lastAskedAt", st.lastAskedAt.toString());
+        if (st != null && st.lastSessionId != null && !st.lastSessionId.isBlank()) pNode.put("lastSessionId", st.lastSessionId);
+      }
+      themeNode.put("totalPoints", themePoints.size())
+          .put("practicedPoints", themePracticed)
+          .put("answeredPoints", themeAnswered)
+          .put("seedCount", seeds.countForTheme(pointIdsInTheme));
+      if (!themeLastAsked.equals(Instant.MIN)) themeNode.put("lastAskedAt", themeLastAsked.toString());
+    }
+    result.put("totalPoints", totalPoints)
+        .put("practicedPoints", practicedPoints)
+        .put("answeredPoints", answeredPoints)
+        .put("sessionCount", sessionCount);
+    result.set("seedCatalog", seeds.summary(json));
+    return result;
+  }
+
   private String id(JsonNode point) { return point.path("id").asText(); }
 }

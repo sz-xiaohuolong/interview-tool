@@ -175,6 +175,10 @@ public class InterviewService implements ProjectEvidenceSource {
     return agentPractice.preview(reviewRequest);
   }
 
+  public synchronized ObjectNode agentCoverage(String level) {
+    return agentPractice.coverageSummary(level);
+  }
+
   private void requireVisible(ObjectNode session) {
     if (session.hasNonNull("deletedAt")) throw ApiException.missing("面试不存在或已删除");
   }

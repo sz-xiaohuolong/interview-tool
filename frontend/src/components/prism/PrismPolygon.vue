@@ -29,7 +29,7 @@ const emit = defineEmits<{ hover: [index: number | null]; select: [index: number
 const gid = `pg-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
 
 const count = computed(() => Math.max(3, props.axes.length))
-const extraX = computed(() => (props.showNames ? 116 : 0))
+const extraX = computed(() => (props.showNames ? 140 : 0))
 const svgWidth = computed(() => props.size + extraX.value)
 const svgHeight = computed(() => props.size)
 const padY = computed(() => (props.showNames ? 36 : 8))
@@ -71,6 +71,7 @@ const computedAriaLabel = computed(() =>
     class="pentagon prism-polygon-svg"
     :width="svgWidth"
     :height="svgHeight"
+    :style="{ maxWidth: `${svgWidth}px` }"
     :viewBox="`0 0 ${svgWidth} ${svgHeight}`"
     role="img"
     :aria-label="computedAriaLabel"
@@ -136,6 +137,6 @@ const computedAriaLabel = computed(() =>
 </template>
 
 <style scoped>
-.prism-polygon-svg { max-width: 100%; height: auto; overflow: hidden; }
+.prism-polygon-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .pg-hit { cursor: pointer; }
 </style>

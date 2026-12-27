@@ -16,7 +16,14 @@ const customRole = ref(roles.includes(initialRole) ? '' : initialRole)
 const questionCount = ref(5), level = ref(['INTERN', 'JUNIOR', 'SENIOR'].includes(String(route.query.level)) ? String(route.query.level) : 'JUNIOR')
 const role = computed(() => selectedRole.value === 'CUSTOM' ? customRole.value.trim() : selectedRole.value)
 const agentRole = computed(() => isAgentRole(role.value))
-const agentTopics = ref<string[]>([]), practicePreference = ref<AgentPracticePreference>('NEW_FIRST')
+const initialTopics = String(route.query.topics || '')
+  .split(',')
+  .map(item => item.trim())
+  .filter(item => item in agentTopicLabels)
+const initialPreference: AgentPracticePreference = route.query.preference === 'REVIEW' ? 'REVIEW' : 'NEW_FIRST'
+const agentTopics = ref<string[]>(Array.from(new Set(initialTopics)))
+const practicePreference = ref<AgentPracticePreference>(initialPreference)
+const autoOpenAdvanced = Boolean(initialTopics.length || route.query.preference === 'REVIEW' || route.query.level)
 const config = computed<InterviewConfig>(() => ({
   sessionType: 'QUICK', role: role.value, level: level.value, plannedQuestionCount: questionCount.value, resumeId: '', jdId: '', jd: '',
   ...(agentRole.value ? { agentTopics: [...agentTopics.value], practicePreference: practicePreference.value } : {}),
@@ -100,7 +107,7 @@ async function start() {
             </select>
             <p class="form-help">每道主问题最多追问两次，追问不计入主问题数；可随时结束并复盘。</p>
           </div>
-          <details class="quick-level">
+          <details class="quick-level" :open="autoOpenAdvanced || undefined">
             <summary>{{ agentRole ? '调整职级、主题与练习偏好' : '调整目标职级' }}</summary>
             <div class="quick-level-body">
               <div class="form-field">
@@ -157,6 +164,7 @@ async function start() {
             <RouterLink to="/interviews" class="pill-link">综合面试</RouterLink>
             <RouterLink to="/configure/project" class="pill-link">项目深挖</RouterLink>
             <RouterLink to="/configure/resume" class="pill-link">简历押题</RouterLink>
+            <RouterLink to="/history?tab=coverage" class="pill-link">考点覆盖</RouterLink>
             <RouterLink to="/history" class="pill-link">全部历史</RouterLink>
           </nav>
         </div>
