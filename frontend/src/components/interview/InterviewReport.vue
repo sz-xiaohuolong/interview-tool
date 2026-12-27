@@ -600,6 +600,8 @@ watch(() => props.session.id, () => {
   line-height: 1.24;
   letter-spacing: -0.02em;
   color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 .replay-subtitle {
   font-size: 14px;
@@ -641,10 +643,16 @@ watch(() => props.session.id, () => {
   gap: 24px;
 }
 .replay-score-info {
-  min-width: 158px;
-  max-width: 210px;
+  min-width: 168px;
+  max-width: 260px;
   display: grid;
   gap: 6px;
+}
+.replay-score-info .fine {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 .replay-score-big {
   font-size: 46px;

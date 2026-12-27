@@ -44,9 +44,25 @@ onBeforeUnmount(() => { generation++ })
 </script>
 
 <template>
-  <div class="training-page">
-    <LoadingState v-if="loading" label="正在准备原题与作答…" />
-    <Notice :message="error" kind="error" />
-    <button v-if="error" class="btn btn-secondary" data-action="reload" @click="open">重新读取题目</button>
+  <div class="training-page review-redirect-card">
+    <div v-if="loading || error" class="plate redirect-surface">
+      <LoadingState v-if="loading" label="正在准备原题与作答…" />
+      <Notice :message="error" kind="error" />
+      <button v-if="error" class="btn btn-secondary" data-action="reload" @click="open">重新读取题目</button>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.review-redirect-card {
+  max-width: 680px;
+  margin: 24px auto;
+}
+.redirect-surface {
+  padding: 28px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+</style>

@@ -5,6 +5,7 @@ import Notice from '../../components/common/Notice.vue'
 import LoadingState from '../../components/common/LoadingState.vue'
 import ModelRecovery from '../../components/training/ModelRecovery.vue'
 import ComparisonResult from '../../components/training/ComparisonResult.vue'
+import PrismFacetTag from '../../components/prism/PrismFacetTag.vue'
 import { training, writeTraining, ApiError } from '../../api/training'
 import { CircleCheck, Lightbulb, TriangleAlert } from 'lucide-vue-next'
 import type { Finding, Page } from '../../models/training'
@@ -27,6 +28,20 @@ const baseline = computed(() => attempts.value.filter(a => a.status === 'READY' 
 const canCompare = computed(() => active.value?.status === 'READY' && baseline.value && baseline.value.id !== active.value.id)
 const reviewGap = computed(() => source.value?.contextOrigin === 'REVIEW_GAP')
 const projectGap = computed(() => ['PROJECT_GAP', 'REVIEW_GAP'].includes(source.value?.contextOrigin || ''))
+const sourceOriginLabel = computed(() => {
+  if (!source.value) return ''
+  if (source.value.contextOrigin === 'REVIEW_GAP') return '复盘补练'
+  if (source.value.contextOrigin === 'PROJECT_GAP') return '项目补练'
+  if (source.value.sourceKind === 'STORY') return '项目故事'
+  return '原题重练'
+})
+const sourceFacetIndex = computed(() => {
+  if (!source.value) return 3
+  if (source.value.contextOrigin === 'REVIEW_GAP') return 4
+  if (source.value.contextOrigin === 'PROJECT_GAP') return 1
+  if (source.value.sourceKind === 'STORY') return 2
+  return 3
+})
 const projectReportPath = computed(() => `${source.value?.sourceSessionKind === 'V3' ? '/interviews' : '/reports'}/${encodeURIComponent(source.value?.sourceId || '')}`)
 const brief = (text: string) => text.match(/^.*?[。！？](?:[”」])?/)?.[0] || text
 const hint = computed(() => {
@@ -219,7 +234,11 @@ watch(id, () => { source.value = null; active.value = null; comparison.value = n
     </template>
     <template v-if="source && !loading">
       <section class="panel training-flow practice-question" aria-label="本次题目">
-        <span v-if="source.mock" class="badge badge-orange">Mock · 仅验证流程</span>
+        <div class="practice-question-meta">
+          <PrismFacetTag :index="sourceFacetIndex">{{ sourceOriginLabel }}</PrismFacetTag>
+          <span v-if="source.mock" class="badge badge-orange">Mock · 仅验证流程</span>
+          <span class="tiny muted mono">v{{ source.caseVersion }}</span>
+        </div>
         <h2>{{ source.question }}</h2>
         <div class="practice-hint" :class="{ 'hint-neutral': hint.uncertain }">
           <TriangleAlert :size="18" aria-hidden="true" />
@@ -227,20 +246,22 @@ watch(id, () => { source.value = null; active.value = null; comparison.value = n
         </div>
         <details class="practice-reference">
           <summary>查看上轮原答</summary>
-          <pre v-if="baseline">{{ baseline.answerText }}</pre>
-          <p v-else class="muted">这是本题第一次作答，还没有历史回答。</p>
-          <div v-for="m in source.priorDialogue" :key="m.id" class="training-quote"><strong>{{ m.role === 'USER' ? '先前回答' : '先前问题' }}</strong><pre>{{ m.content }}</pre></div>
+          <div class="practice-reference-body">
+            <pre v-if="baseline">{{ baseline.answerText }}</pre>
+            <p v-else class="muted">这是本题第一次作答，还没有历史回答。</p>
+            <div v-for="m in source.priorDialogue" :key="m.id" class="training-quote"><strong>{{ m.role === 'USER' ? '先前回答' : '先前问题' }}</strong><pre>{{ m.content }}</pre></div>
+          </div>
         </details>
       </section>
       <section v-if="active" class="panel training-flow training-section practice-canvas" aria-label="本次作答">
-        <div class="practice-answer-heading"><h2>{{ active.status === 'DRAFT' ? '重新回答一次' : '本次回答' }}</h2><span class="tiny muted" role="status">{{ labels[active.status] }}</span></div>
+        <div class="practice-answer-heading"><h2>{{ active.status === 'DRAFT' ? '重新回答一次' : '本次回答' }}</h2><span class="status-chip mono" role="status">{{ labels[active.status] }}</span></div>
         <label for="new-answer" class="sr-only">我的新回答</label>
         <textarea id="new-answer" v-model="answer" maxlength="6000" :rows="active.status === 'DRAFT' ? 14 : 5" :readonly="active.status !== 'DRAFT'" :disabled="busy" placeholder="先说你的思路，再展开核心方案，最后补充异常情况与处理边界。" aria-describedby="answer-count" />
         <div class="practice-answer-footer">
-          <span id="answer-count" class="tiny muted">{{ answer.length }} / 6000 字符</span>
+          <span id="answer-count" class="tiny muted mono">{{ answer.length }} / 6000 字符</span>
           <div v-if="active.status === 'DRAFT'" class="practice-actions"><button class="btn btn-secondary" data-action="save-draft" :disabled="busy" @click="save(false)">暂存草稿</button><button class="btn btn-primary" data-action="submit" :disabled="busy || !answer.trim()" @click="save(true)">{{ busy ? '正在评估并对比…' : '提交并对比' }}</button></div>
         </div>
-        <details v-if="showServerVersion && serverText !== null && serverText !== answer"><summary>服务端版本（本页文本保留）</summary><pre>{{ serverText }}</pre></details>
+        <details v-if="showServerVersion && serverText !== null && serverText !== answer" class="server-version-box"><summary>服务端版本（本页文本保留）</summary><pre>{{ serverText }}</pre></details>
       </section>
       <section v-if="active && active.status !== 'DRAFT'" class="panel training-flow training-section practice-result" aria-label="本次对比结果" aria-live="polite">
         <h2>这次回答，有哪些变化？</h2>
@@ -248,8 +269,8 @@ watch(id, () => { source.value = null; active.value = null; comparison.value = n
           <ComparisonResult v-if="comparison?.result" :result="comparison.result" :before="baseline?.answerText" :after="active.answerText" />
           <template v-else>
             <p v-if="!baseline" class="tiny muted">这是首次作答，先看看本次反馈；下次可与这次回答对比。</p>
-            <section><h3 class="feedback-heading"><CircleCheck :size="18" aria-hidden="true" />本次答得好的地方</h3><p v-for="text in strengths" :key="text">{{ text }}</p><p v-if="!strengths.length" class="muted">本次评估没有明确列出已满足的关键点。</p></section>
-            <section v-if="evaluationTips.length"><h3 class="feedback-heading"><Lightbulb :size="18" aria-hidden="true" />仍可精进</h3><p v-for="tip in evaluationTips" :key="tip">{{ tip }}</p></section>
+            <section class="feedback-block feedback-strength"><h3 class="feedback-heading"><CircleCheck :size="18" aria-hidden="true" />本次答得好的地方</h3><p v-for="text in strengths" :key="text">{{ text }}</p><p v-if="!strengths.length" class="muted">本次评估没有明确列出已满足的关键点。</p></section>
+            <section v-if="evaluationTips.length" class="feedback-block"><h3 class="feedback-heading"><Lightbulb :size="18" aria-hidden="true" />仍可精进</h3><p v-for="tip in evaluationTips" :key="tip">{{ tip }}</p></section>
           </template>
           <button v-if="canCompare && !comparison?.result && !recovery?.operationId" class="btn btn-secondary" data-action="retry-comparison" :disabled="busy" @click="retryComparison">{{ comparisonFailed ? '重试对比' : '生成本次对比' }}</button>
           <p v-if="comparison?.status === 'READY'" class="tiny muted">仅比较两次回答中的变化，练习完成不代表已经掌握。</p>
@@ -262,27 +283,191 @@ watch(id, () => { source.value = null; active.value = null; comparison.value = n
 </template>
 
 <style scoped>
-.practice-page { max-width: 1040px; }
-.practice-question h2 { font-size: 22px; line-height: 1.6; text-wrap: pretty; }
-.practice-hint { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); background: var(--warning-soft); color: var(--warning); border-radius: var(--radius-control); }
-.practice-hint svg { flex-shrink: 0; margin-top: 3px; }
-.practice-hint p { margin: 0; line-height: 1.8; }
-.practice-hint strong { display: block; margin-bottom: var(--space-1); font-size: 13px; }
-.hint-neutral { color: var(--text-secondary); background: var(--surface-soft); }
-.practice-reference summary { cursor: pointer; color: var(--text-muted); font-size: 13px; }
-.practice-reference pre { margin-top: var(--space-3); }
-.practice-answer-heading, .practice-actions, .practice-answer-footer { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.practice-answer-heading, .practice-answer-footer { justify-content: space-between; }
-.practice-canvas textarea { min-height: 360px; line-height: 1.85; padding: var(--space-4); resize: vertical; caret-color: var(--accent); }
-.practice-canvas textarea[readonly] { min-height: 180px; background: var(--surface-soft); }
-.practice-result { border-top: 1px solid var(--border-subtle); }
-.feedback-heading { display: flex; align-items: center; gap: var(--space-2); }
-.practice-exits { margin-top: var(--space-4); }
+.practice-page {
+  max-width: 960px;
+}
+.practice-question {
+  position: relative;
+  overflow: hidden;
+}
+.practice-question-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.practice-question-meta .badge {
+  margin: 0;
+}
+.practice-question-meta .mono {
+  margin-left: auto;
+}
+.practice-question h2 {
+  font-size: clamp(21px, 2vw, 26px);
+  line-height: 1.48;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+  max-width: 72ch;
+  color: var(--ink);
+}
+.practice-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 249, 232, 0.88), rgba(255, 252, 242, 0.72));
+  border: 1px solid rgba(219, 158, 34, 0.28);
+  color: var(--warning);
+}
+.practice-hint svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.practice-hint p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+.practice-hint strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12.5px;
+  color: var(--warning);
+}
+.hint-neutral {
+  color: var(--ink-2);
+  background: linear-gradient(180deg, rgba(237, 242, 245, 0.88), rgba(245, 248, 250, 0.78));
+  border-color: rgba(30, 52, 72, 0.08);
+  box-shadow: inset 0 1px 3px rgba(30, 50, 70, 0.06);
+}
+.hint-neutral strong {
+  color: var(--ink-3);
+}
+.practice-reference summary {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgba(38, 60, 80, 0.06);
+}
+.practice-reference summary:hover {
+  color: var(--ink);
+  background: rgba(38, 60, 80, 0.1);
+}
+.practice-reference-body {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(237, 242, 245, 0.9), rgba(244, 247, 249, 0.84));
+  box-shadow: inset 0 1px 3px rgba(30, 50, 70, 0.08);
+}
+.practice-reference pre {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+.practice-answer-heading,
+.practice-actions,
+.practice-answer-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.practice-answer-heading,
+.practice-answer-footer {
+  justify-content: space-between;
+}
+.practice-answer-heading h2 {
+  font-size: 16px;
+  color: var(--ink);
+}
+.status-chip {
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-2);
+  background: rgba(38, 60, 80, 0.08);
+}
+.practice-canvas textarea {
+  min-height: 300px;
+  line-height: 1.85;
+  padding: 18px 20px;
+  border-radius: 16px;
+  font-size: 14.5px;
+  resize: vertical;
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(30, 52, 72, 0.12);
+  caret-color: var(--f3);
+}
+.practice-canvas textarea[readonly] {
+  min-height: 160px;
+  background: rgba(237, 242, 245, 0.72);
+  color: var(--ink-2);
+}
+.server-version-box {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(244, 248, 251, 0.8);
+  border: 1px solid var(--line);
+}
+.feedback-block {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(30, 52, 72, 0.06);
+}
+.feedback-strength {
+  background: linear-gradient(180deg, rgba(11, 138, 112, 0.08), rgba(255, 255, 255, 0.78));
+  border-color: rgba(11, 138, 112, 0.2);
+}
+.feedback-strength .feedback-heading {
+  color: var(--success);
+}
+.feedback-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.feedback-block p {
+  font-size: 14.5px;
+  line-height: 1.78;
+  max-width: 72ch;
+}
+.feedback-block p + p {
+  margin-top: 8px;
+}
+.practice-exits {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
 @media (max-width: 600px) {
-  .practice-question h2 { font-size: 19px; }
-  .practice-canvas textarea { min-height: 340px; font-size: 16px; }
-  .practice-answer-footer { align-items: stretch; }
-  .practice-answer-footer .practice-actions { width: 100%; }
-  .practice-actions .btn { flex: 1; }
+  .practice-question h2 {
+    font-size: 19px;
+  }
+  .practice-canvas textarea {
+    min-height: 260px;
+    font-size: 16px;
+    padding: 14px 16px;
+  }
+  .practice-answer-footer {
+    align-items: stretch;
+  }
+  .practice-answer-footer .practice-actions {
+    width: 100%;
+  }
+  .practice-actions .btn {
+    flex: 1;
+  }
 }
 </style>

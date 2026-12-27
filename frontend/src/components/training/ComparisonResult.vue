@@ -29,11 +29,73 @@ const suggestions = computed<string[]>(() => [...new Set<string>([
 </template>
 
 <style scoped>
-.instant-feedback h3 { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.instant-feedback h3 svg { flex-shrink: 0; }
-.feedback-fixed h3 { color: var(--success); }
-.answer-comparison { gap: var(--space-4); }
-.answer-comparison section { min-width: 0; padding: var(--space-4); background: var(--surface-soft); border-radius: var(--radius-control); }
-.answer-comparison section:last-child { background: var(--accent-soft); color: var(--accent-ink); }
-.answer-comparison pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.8; }
+.instant-feedback {
+  gap: 18px;
+}
+.instant-feedback h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.instant-feedback h3 svg {
+  flex-shrink: 0;
+}
+.feedback-fixed,
+.instant-feedback > section {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(30, 52, 72, 0.06);
+}
+.feedback-fixed {
+  background: linear-gradient(180deg, rgba(11, 138, 112, 0.09), rgba(255, 255, 255, 0.78));
+  border-color: rgba(11, 138, 112, 0.2);
+}
+.feedback-fixed h3 {
+  color: var(--success);
+}
+.instant-feedback p {
+  font-size: 14.5px;
+  line-height: 1.78;
+  max-width: 72ch;
+}
+.instant-feedback p + p {
+  margin-top: 8px;
+}
+.answer-comparison {
+  gap: 14px;
+}
+.answer-comparison section {
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(237, 242, 245, 0.9), rgba(244, 247, 249, 0.85));
+  box-shadow: inset 0 1px 3px rgba(30, 50, 70, 0.08);
+  border: 1px solid rgba(30, 52, 72, 0.06);
+}
+.answer-comparison section:last-child {
+  background: linear-gradient(180deg, rgba(70, 163, 228, 0.12), rgba(255, 255, 255, 0.82));
+  border-color: rgba(70, 163, 228, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 20px -16px rgba(30, 52, 72, 0.22);
+  color: var(--ink);
+}
+.answer-comparison section:last-child h3 {
+  color: var(--accent-ink);
+}
+.answer-comparison pre {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+.answer-comparison section:last-child pre {
+  color: var(--ink);
+}
 </style>

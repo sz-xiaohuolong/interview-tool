@@ -199,41 +199,53 @@ input, textarea, select {
   max-width: 100%;
   border: 1px solid rgba(30, 52, 72, 0.14);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.86);
+  background-color: rgba(255, 255, 255, 0.86);
   padding: 9px 12px;
   color: var(--ink);
   font-size: 14px;
   line-height: 1.6;
   box-shadow: inset 0 1px 2px rgba(30, 52, 72, 0.04);
-  transition: border-color var(--duration-ui) var(--ease-ui), background var(--duration-ui) var(--ease-ui), box-shadow var(--duration-ui) var(--ease-ui);
+  transition: border-color var(--duration-ui) var(--ease-ui), background-color var(--duration-ui) var(--ease-ui), box-shadow var(--duration-ui) var(--ease-ui);
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2346525e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 14px 14px;
 }
 [data-theme="room"] input,
 [data-theme="room"] textarea,
 [data-theme="room"] select {
-  background: rgba(18, 25, 32, 0.82);
+  background-color: rgba(18, 25, 32, 0.82);
   border-color: rgba(200, 222, 240, 0.16);
   color: var(--ink);
 }
+[data-theme="room"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a9b5c0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
 input:hover:not(:disabled), textarea:hover:not(:disabled), select:hover:not(:disabled) {
   border-color: rgba(30, 52, 72, 0.28);
-  background: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.96);
 }
 [data-theme="room"] input:hover:not(:disabled),
 [data-theme="room"] textarea:hover:not(:disabled),
 [data-theme="room"] select:hover:not(:disabled) {
   border-color: rgba(200, 222, 240, 0.3);
-  background: rgba(24, 33, 42, 0.92);
+  background-color: rgba(24, 33, 42, 0.92);
 }
 input:focus, textarea:focus, select:focus {
   border-color: var(--f3);
   outline: 2px solid rgba(70, 163, 228, 0.35);
   outline-offset: 1px;
-  background: #fff;
+  background-color: #fff;
 }
 [data-theme="room"] input:focus,
 [data-theme="room"] textarea:focus,
 [data-theme="room"] select:focus {
-  background: rgba(20, 28, 36, 0.98);
+  background-color: rgba(20, 28, 36, 0.98);
 }
 input:disabled, textarea:disabled, select:disabled {
   color: var(--ink-3);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight, Search } from 'lucide-vue-next'
 import { useRoute } from 'vue-router'
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import ModelSettingsDialog from '../model/ModelSettingsDialog.vue'
 import CommandPalette from './CommandPalette.vue'
 import DailyQuote from './DailyQuote.vue'
@@ -25,6 +25,16 @@ const emit = defineEmits<{ 'configuration-changed': [] }>()
 const settingsOpen = ref(false)
 const paletteOpen = ref(false)
 const savedSettings = ref<ModelConfiguration | null>(null)
+const topNavRef = ref<HTMLElement | null>(null)
+
+function centerActiveNav() {
+  const nav = topNavRef.value
+  if (!nav || nav.scrollWidth <= nav.clientWidth) return
+  const active = nav.querySelector<HTMLElement>('a[aria-current="page"]')
+  if (!active) return
+  const target = active.offsetLeft + active.offsetWidth / 2 - nav.clientWidth / 2
+  nav.scrollLeft = Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, target))
+}
 
 const label = computed(() =>
   !savedSettings.value
@@ -77,10 +87,17 @@ function onGlobalKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
+  window.addEventListener('resize', centerActiveNav, { passive: true })
+  void nextTick(centerActiveNav)
+})
+
+watch(() => [location.value.primary, props.trainingEnabled], () => {
+  void nextTick(centerActiveNav)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('resize', centerActiveNav)
 })
 </script>
 
@@ -102,7 +119,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <nav class="top-nav" aria-label="主导航">
+      <nav ref="topNavRef" class="top-nav" aria-label="主导航">
         <template v-for="item in navigation" :key="item.to">
           <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
             <a
@@ -495,14 +512,14 @@ onBeforeUnmount(() => {
     left: 50%;
     transform: translateX(-50%);
     z-index: 40;
-    max-width: calc(100vw - 24px);
-    padding: 4px 10px;
-    background: rgba(246, 249, 251, 0.94);
+    max-width: calc(100vw - 20px);
+    padding: 4px 16px;
+    background: rgba(247, 250, 252, 0.96);
     backdrop-filter: blur(22px) saturate(1.35);
     -webkit-backdrop-filter: blur(22px) saturate(1.35);
     box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(30, 52, 72, 0.1), 0 14px 32px -10px rgba(30, 52, 72, 0.42);
-    mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     scroll-snap-type: x proximity;
   }
   :root[data-theme="room"] .top-nav {
@@ -510,7 +527,7 @@ onBeforeUnmount(() => {
   }
   .top-nav :deep(.nav-item),
   .top-nav :deep(.nav-link) {
-    padding: 8px 12px;
+    padding: 7px 11px;
     font-size: 12.5px;
     scroll-snap-align: center;
   }

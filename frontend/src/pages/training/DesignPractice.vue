@@ -49,3 +49,41 @@ onMounted(() => load())
 <div v-if="stage" class="training-reading-layout"><section ref="stagePanel" class="panel training-flow"><h2>{{ stage.title }}</h2><p v-if="stage.state === 'STALE'" class="notice">前序已变化。旧产物仍保留，继续时需作为新版本重新评估。</p><div v-for="f in stage.fieldDefinitions" :key="f.id"><label :for="`field-${f.id}`">{{ f.label }}</label><textarea :id="`field-${f.id}`" v-model="draft[f.id]" :readonly="!editable || busy" maxlength="6000" rows="4" /></div><p class="tiny muted">本阶段合计最多 6000 字符。未知数值写出验证办法；草稿只在明确保存后进入服务端。</p><details v-if="JSON.stringify(draft) !== JSON.stringify(serverDraft)"><summary>查看服务端草稿（本页输入保留）</summary><div v-for="f in stage.fieldDefinitions" :key="f.id"><strong>{{ f.label }}</strong><pre>{{ serverDraft[f.id] || '尚未填写' }}</pre></div></details><div v-if="editable" class="training-action-row"><button class="btn btn-secondary" :disabled="busy" @click="act('draft', { stageId, artifact: draft })">保存阶段草稿</button><button class="btn btn-primary" :disabled="busy || stage.fieldDefinitions.some(f => !draft[f.id]?.trim())" @click="act('submit', { stageId, artifact: draft })">提交产物并调用模型反馈</button><button v-if="stage.currentArtifactVersion" class="text-link" :disabled="busy" @click="act('submit', { stageId, reuseCurrentArtifact: true })">沿用上次产物并重新评估</button></div><details v-if="stage.artifactVersions.length"><summary>本阶段历史提交（{{ stage.artifactVersions.length }}）</summary><article v-for="a in stage.artifactVersions" :key="a.version" class="training-quote"><h3>提交版本 {{ a.version }}</h3><div v-for="f in stage.fieldDefinitions" :key="f.id"><strong>{{ f.label }}</strong><pre>{{ a.fields[f.id] }}</pre></div><p>{{ a.feedbackStatus === 'READY' ? '反馈已保存' : '反馈尚未就绪' }}</p><p v-for="tip in a.feedback?.gaps" :key="tip">{{ tip }}</p></article></details></section>
 <aside class="panel training-flow"><h2>本阶段反馈</h2><template v-if="feedback"><section v-for="(label, key) in feedbackLabels" :key="key"><h3>{{ label }}</h3><p v-if="!feedback[key as keyof Omit<Feedback, 'evidenceRefs'>].length" class="muted">本次没有列出条目。</p><p v-for="text in feedback[key as keyof Omit<Feedback, 'evidenceRefs'>]" :key="text">{{ text }}</p></section><details><summary>核对反馈引用</summary><p v-for="(r, i) in feedback.evidenceRefs" :key="i">{{ r.kind === 'QUOTE' ? `产物原文：${r.quote}` : `全文缺失检查：${r.checkId}，范围 ${r.start}–${r.end}` }}</p></details></template><p v-else class="muted">先保存结构化产物，再提交生成反馈。模型不会自动替你进入下一阶段。</p><template v-if="stageId === session.currentStage && session.state === 'IN_PROGRESS' && stage.state === 'FEEDBACK_READY'"><label v-if="hasOpen" class="training-inline-check"><input v-model="acknowledge" type="checkbox" data-confirm-open />我已核对，接受带未解决项继续</label><button class="btn btn-primary" data-action="advance-stage" :disabled="busy || (hasOpen && !acknowledge)" @click="act(stageId === 'TRADEOFFS' ? 'finish' : 'advance', { artifactVersion: stage.currentArtifactVersion, acknowledgeOpenIssues: acknowledge })">{{ stageId === 'TRADEOFFS' ? '结束并保存阶段汇总' : '确认进入下一阶段' }}</button></template><template v-if="session.state === 'IN_PROGRESS' && stage.state !== 'FEEDBACK_PENDING'"><label class="training-inline-check"><input v-model="invalidate" type="checkbox" />我知道重开本阶段会使后续反馈失效，历史保留</label><button class="btn btn-secondary" :disabled="busy || !invalidate" @click="act('reopen', { stageId, acknowledgeInvalidation: invalidate })">重开本阶段</button></template></aside></div>
 <section v-if="session.state === 'IN_PROGRESS'" class="panel training-section training-form"><h2>暂时结束训练</h2><label for="early-reason">提前结束原因</label><textarea id="early-reason" v-model="earlyReason" maxlength="1000" rows="2" /><button class="btn btn-secondary" :disabled="busy || !earlyReason.trim()" @click="act('finish', { early: true, reason: earlyReason })">提前结束并保留产物</button></section><section v-if="session.summary" class="panel training-section"><h2 ref="summaryHeading" tabindex="-1">阶段汇总</h2><p>{{ session.summary.scopeNotice }}</p><p v-if="session.summary.incompleteStages.length">未完成：{{ session.summary.incompleteStages.map(s => session!.stages.find(x => x.id === s)?.title).join('、') }}</p><p v-else>五个阶段的有效产物与反馈均已保存，可逐阶段回看。</p></section></template></div></template>
+
+<style scoped>
+.training-page {
+  max-width: 1280px;
+}
+.training-reading-layout > aside {
+  position: sticky;
+  top: 86px;
+}
+.training-reading-layout > aside section {
+  padding: 14px 16px;
+  border-radius: 15px;
+  background: rgba(244, 248, 251, 0.76);
+  border: 1px solid rgba(30, 52, 72, 0.06);
+}
+.training-reading-layout > aside h3 {
+  font-size: 13.5px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.training-reading-layout > aside p {
+  font-size: 14px;
+  line-height: 1.75;
+}
+.training-reading-layout > section textarea {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+}
+.training-section h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .training-reading-layout > aside {
+    position: static;
+  }
+}
+</style>

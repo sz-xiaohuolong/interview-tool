@@ -55,3 +55,42 @@ onMounted(async () => { replaceOf.value = String(route.query.replaceOf || ''); a
 <template v-if="sprint"><section class="panel training-flow"><div class="training-toolbar"><h2>7 天参考清单</h2><span class="badge badge-gray">{{ statusLabels[sprint.status] }}</span><RouterLink :to="`/jd-diagnostics/${sprint.diagnosticId}`" class="text-link">查看当前诊断</RouterLink></div><p>{{ sprint.windowNotice }}</p><p v-if="sprint.sourcesChanged" class="notice">来源已变化。旧完成记录保留；新确认和完成会重新检查来源。</p><article v-for="(a, actionIndex) in sprint.actions" :key="a.id" class="training-finding"><span class="badge badge-gray">{{ statusLabels[a.status] }}{{ a.obsolete ? ' · 旧要求已失效' : '' }}</span><h3>{{ a.purpose }}</h3><p>{{ typeLabels[a.type] }} · {{ a.requirementSnapshot?.jdQuote }}</p><p class="tiny muted">完成条件：{{ a.completionCondition }}<br />优先级依据：{{ a.priorityReason }}<br />当前训练：{{ trainingLabels[a.currentTrainingStatus] }}</p><RouterLink :to="`/jd-diagnostics/${a.sourceDiagnosticId || sprint.diagnosticId}`" class="text-link">核对行动原诊断</RouterLink><div v-if="!a.obsolete && sprint.status === 'ACTIVE'" class="training-action-row"><button class="text-link" :disabled="!canReorder(Number(actionIndex), -1)" @click="reorder(Number(actionIndex), -1)">上移</button><button class="text-link" :disabled="!canReorder(Number(actionIndex), 1)" @click="reorder(Number(actionIndex), 1)">下移</button><button v-if="a.status === 'TODO'" class="btn btn-secondary" :disabled="busy" @click="sprintAction('START', { actionId: a.id })">开始行动</button><button v-if="['TODO', 'IN_PROGRESS'].includes(a.status) && a.type !== 'MATERIAL_UPDATE'" class="btn btn-primary" :disabled="busy" @click="practice(a)">进入关联专项练习</button><RouterLink v-if="a.type === 'MATERIAL_UPDATE'" to="/materials" class="text-link">前往资料库补充</RouterLink><button v-if="['TODO', 'IN_PROGRESS'].includes(a.status)" class="btn btn-secondary" :disabled="busy" @click="completionAction = a.id; coverage = false; completionPreview = null">选择依据并确认完成</button><button v-if="['DONE', 'SKIPPED'].includes(a.status)" class="btn btn-secondary" :disabled="busy" @click="sprintAction('REOPEN', { actionId: a.id })">重新安排</button></div><details v-if="['TODO', 'IN_PROGRESS'].includes(a.status)"><summary>跳过并保留原因</summary><label :for="`skip-${a.id}`">跳过原因</label><input :id="`skip-${a.id}`" v-model="skipReasons[a.id]" maxlength="1000" /><button class="btn btn-secondary" :disabled="busy || !skipReasons[a.id]?.trim()" @click="sprintAction('SKIP', { actionId: a.id, reason: skipReasons[a.id] })">确认跳过</button></details><details v-if="a.completionEvidence"><summary>查看当时完成依据</summary><p>{{ a.completionEvidence.reportText || '用户确认了修订后的材料快照' }}</p><p>{{ a.completionEvidence.reason }}</p><div v-for="snapshot in a.completionEvidence.materialSnapshot?.snapshots" :key="snapshot.id"><pre>{{ snapshot.text }}</pre></div><p class="tiny muted">确认时间：{{ localDate(a.completionEvidence.confirmedAt) }}。这是用户确认记录，不是岗位能力证明。</p></details></article>
 <section v-if="completionAction" class="training-form training-preview"><h2>确认行动完成依据</h2><template v-if="sprint.actions.find((a: Row) => a.id === completionAction)?.type === 'MATERIAL_UPDATE'"><MaterialPicker v-model="completionMaterialId" /><button class="btn btn-secondary" :disabled="busy || !completionMaterialId.length" @click="previewCompletion">预览第一份所选材料的修订版本</button><div v-if="completionPreview"><h3>{{ completionPreview.name }}</h3><pre v-for="s in completionPreview.snapshots" :key="s.id">{{ s.text }}</pre></div></template><template v-else><label for="completion-link">训练来源 ID（报告返回时自动带入）</label><input id="completion-link" v-model="linkId" /><button class="btn btn-secondary" :disabled="busy || !linkId.trim()" @click="readReport">读取已完成训练报告</button><label for="completion-report">实际覆盖此要求的报告结论</label><select id="completion-report" v-model="reportSelection"><option value="">请选择具体题目及结论</option><option v-for="o in reportOptions()" :key="o.value" :value="o.value">{{ o.label }}</option></select><label for="completion-reason">为何覆盖这个要求</label><textarea id="completion-reason" v-model="completionReason" maxlength="1000" /></template><label class="training-inline-check"><input v-model="coverage" type="checkbox" />我已核对，这份资料或训练确实覆盖该要求</label><button class="btn btn-primary" :disabled="busy || !coverage" @click="complete">确认本次行动完成</button></section>
 <details @toggle="($event.target as HTMLDetailsElement).open && loadHistory()"><summary>查看完整操作历史</summary><div v-for="h in history" :key="h.id" class="training-quote"><button class="text-link" @click="training<Row>(`/sprints/${id}/history/${h.id}`).then(r => historical = r).catch(fail)">查看 {{ localDate(h.createdAt) }} 的清单快照</button></div><button v-if="historyCursor" class="text-link" @click="loadHistory(true)">读取更多历史</button><div v-if="historical"><h3>历史行动快照</h3><p v-for="a in historical.actions" :key="a.id">{{ a.purpose }} · {{ statusLabels[a.status] }} · {{ a.requirementSnapshot?.jdQuote }} · {{ a.completionEvidence?.reportText }}</p></div></details><details v-if="sprint.status === 'ACTIVE'"><summary>查看并确认应用新版诊断</summary><p class="tiny muted">新版须为同一诊断族中已确认的较新版本。不会按近似文字偷偷合并要求。</p><label for="new-diagnostic">新版诊断 ID</label><input id="new-diagnostic" v-model="newerId" /><button class="btn btn-secondary" :disabled="busy || !newerId" @click="previewDiff">先查看更新差异</button><div v-if="diff"><p>保留 {{ diff.kept.length }} 项，失效 {{ diff.obsolete.length }} 项，已完成 {{ diff.completed.length }} 项；完成证据保留。</p><button class="btn btn-primary" :disabled="busy" @click="sprintAction('APPLY_DIAGNOSTIC', { diagnosticId: newerId, diffHash: diff!.diffHash, confirmDifferences: true })">确认上述差异并应用新版</button><p class="tiny muted">新增行动可从新版诊断另建清单，旧行动和原诊断仍可回看。</p></div></details><button v-if="sprint.status === 'ACTIVE'" class="btn btn-ghost" :disabled="busy" @click="sprintAction('ARCHIVE')">归档清单并保留历史</button></section></template></div></template>
+
+<style scoped>
+.training-page {
+  max-width: 1180px;
+}
+.training-form {
+  max-width: 860px;
+}
+.training-finding {
+  padding: 20px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(30, 52, 72, 0.07);
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 20px -18px rgba(30, 52, 72, 0.25);
+}
+.training-finding:last-of-type {
+  border-bottom: 1px solid rgba(30, 52, 72, 0.07);
+}
+.training-finding h3 {
+  font-size: 15.5px;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.training-evidence-columns h3 {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+.training-finding details {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.training-section h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+</style>
