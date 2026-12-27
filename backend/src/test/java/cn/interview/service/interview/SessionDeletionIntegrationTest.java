@@ -3,6 +3,7 @@ package cn.interview.service.interview;
 import cn.interview.client.interview.FocusedInterviewModelClient;
 import cn.interview.mapper.SqliteStore;
 import cn.interview.service.material.MaterialService;
+import cn.interview.testsupport.LegacySessionFixtures;
 import cn.interview.testsupport.SyntheticTrainingData;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -37,27 +38,25 @@ class SessionDeletionIntegrationTest {
         return json.readTree(mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
     @Test void deletedSessionStaysAbsentAfterRestartAndCannotBeContinued()throws Exception {
-        String id=postJson("/api/sessions",Map.of("durationMinutes",5)).path("id").asText();
-        var kept=postJson("/api/sessions",Map.of("durationMinutes",5));
+        String id=LegacySessionFixtures.saveCompleted(store,json).path("id").asText();
+        var kept=LegacySessionFixtures.saveCompleted(store,json);
         mvc.perform(delete("/api/sessions/"+id)).andExpect(status().isNoContent());
         mvc.perform(delete("/api/sessions/"+id)).andExpect(status().isNoContent());
         assertThat(getJson("/api/sessions")).noneMatch(s->s.path("id").asText().equals(id));
         mvc.perform(get("/api/sessions/"+id)).andExpect(status().isNotFound());
         for(String action:new String[]{"answers","retry","finish","report"})
             mvc.perform(post("/api/sessions/"+id+"/"+action).contentType("application/json").content("{}"))
-                    .andExpect(status().isNotFound());
+                    .andExpect(status().is4xxClientError());
         mvc.perform(get("/api/sessions/"+kept.path("id").asText())).andExpect(status().isOk());
         var reopened=new SqliteStore(DATA.toString(),json);
-        var recovered=new FocusedInterviewService(reopened,new MaterialService(reopened),new FocusedInterviewModelClient(json,"mock","","","",1,""),json);
-        recovered.recover();
-        assertThat(recovered.list()).noneMatch(s->s.path("id").asText().equals(id));
+        var service=new FocusedInterviewService(reopened,new MaterialService(reopened),new FocusedInterviewModelClient(json,"mock","","","",1,""),json);
+        assertThat(service.list()).noneMatch(s->s.path("id").asText().equals(id));
     }
     @Test void deletingCompletedHistoryKeepsMaterialsReviewAndPracticeSnapshots()throws Exception {
         var material=postJson("/api/materials",Map.of("kind","PROJECT","name","合成测试项目","content","订单接口和事务回滚。"));
-        var s=postJson("/api/sessions",Map.of("mode","PROJECT","materialId",material.path("id").asText(),"durationMinutes",5));
+        var s=LegacySessionFixtures.saveCompletedProject(store,json,material.path("id").asText(),"合成测试项目","订单接口和事务回滚。",
+            "请说明你在项目中如何保证订单一致性？","我负责使用事务保存订单。",true);
         String id=s.path("id").asText();String messageId=s.path("messages").get(0).path("id").asText();
-        postJson("/api/sessions/"+id+"/answers",Map.of("content","我负责使用事务保存订单。","requestId","answer","expectedMessageId",messageId));
-        postJson("/api/sessions/"+id+"/finish",Map.of());
         var preview=getJson("/api/v2/review-import-preview?sessionId="+id);
         var review=postJson("/api/v2/review-imports",Map.of("sessionId",id,"expectedReportHash",preview.path("reportHash").asText(),"requestId","import"));
         var practice=postJson("/api/v2/practice-cases",Map.of("sourceKind","SESSION","sourceId",id,"messageId",messageId,"requestId","case"));
@@ -72,7 +71,7 @@ class SessionDeletionIntegrationTest {
     }
     @Test void missingSessionAndCrossOriginDeletionDoNotRemoveAnotherRecord()throws Exception {
         mvc.perform(delete("/api/sessions/missing-session")).andExpect(status().isNotFound());
-        var s=postJson("/api/sessions",Map.of("durationMinutes",5));
+        var s=LegacySessionFixtures.saveCompleted(store,json);
         String id=s.path("id").asText();
         mvc.perform(delete("/api/sessions/"+id).header("Origin","https://evil.example")).andExpect(status().isForbidden());
         mvc.perform(get("/api/sessions/"+id)).andExpect(status().isOk());

@@ -19,11 +19,10 @@ class TrainingDisabledTest {
                 "--app.llm.provider=mock", "--app.training.enabled=false", "--server.port=0", "--logging.level.root=ERROR")) {
             var mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) app).build();
             mvc.perform(get("/api/v2/status")).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
-            mvc.perform(post("/api/sessions").contentType("application/json")
-                    .content("{\"trainingLinkId\":\"existing-link\"}"))
+            mvc.perform(get("/api/training/available-materials"))
                     .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("V2_DISABLED"));
-            mvc.perform(post("/api/sessions").contentType("application/json").content("{}"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+            mvc.perform(get("/api/sessions")).andExpect(status().isOk()).andExpect(content().json("[]"));
+            mvc.perform(get("/api/interviews")).andExpect(status().isOk()).andExpect(content().json("[]"));
         }
     }
 }

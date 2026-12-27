@@ -30,7 +30,6 @@ async function show(path = '/review', remove?: (url: string) => Promise<Response
     if (u.pathname === '/api/training/review-items') return respond({ items: reviews, nextCursor: null })
     if (u.pathname === '/api/training/practice-cases') return respond({ items: cases.filter(c => !u.searchParams.has('sourceId') || c.sourceId === u.searchParams.get('sourceId')), nextCursor: null })
     if (u.pathname === '/api/training/review-items/r1') return respond(review)
-    if (u.pathname === '/api/training/skills') return respond({ catalog: { skills: [] } })
     const detail = cases.find(c => u.pathname === `/api/training/practice-cases/${c.id}`)
     if (detail) return respond(detail)
     const attemptCase = cases.find(c => u.pathname === `/api/training/practice-cases/${c.id}/attempts`)

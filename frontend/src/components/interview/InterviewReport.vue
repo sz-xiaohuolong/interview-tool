@@ -21,6 +21,7 @@ const hoverAxis = ref<number | null>(null)
 interface Gap { questionId: string; caseId: string; status: string; operationId?: string; latestAttempt?: { id: string; status: string } }
 const gaps = ref<Gap[]>([])
 const busy = ref('')
+const practiceBusy = ref('')
 const error = ref('')
 const recovery = ref<ApiError | null>(null)
 
@@ -254,6 +255,26 @@ async function create(qid: string) {
     if (!disposed && props.session.id === sourceId) busy.value = ''
   }
 }
+async function practiceOriginal(messageId: string) {
+  if (practiceBusy.value || !messageId) return
+  const sourceId = props.session.id
+  practiceBusy.value = messageId
+  error.value = ''
+  try {
+    const created = await writeTraining<{ id: string }>('/practice-cases', {
+      sourceKind: 'SESSION',
+      sourceSessionKind: 'V3',
+      sourceId,
+      messageId,
+    })
+    if (disposed || props.session.id !== sourceId) return
+    await router.push(`/practice/${encodeURIComponent(created.id)}`)
+  } catch (e) {
+    if (!disposed && props.session.id === sourceId) error.value = e instanceof Error ? e.message : '原题重练创建失败，原复盘已保留。'
+  } finally {
+    if (!disposed && props.session.id === sourceId) practiceBusy.value = ''
+  }
+}
 async function recovered() { recovery.value = null; error.value = ''; await load() }
 watch(() => props.session.id, () => {
   busy.value = ''
@@ -439,7 +460,7 @@ watch(() => props.session.id, () => {
           <p v-if="report.overview" class="review-meta">
             {{ report.overview.answeredCount }} 次作答 · {{ report.overview.mainQuestionCount }} 道主问题、{{ report.overview.followUpCount }} 次追问 · {{ endLabels[report.overview.endReason] || '结束原因未记录' }}<span v-if="session.plannedQuestionCount"> · 原计划 {{ session.plannedQuestionCount }} 道主问题</span>
           </p>
-          <ol v-if="session.sessionType !== 'QUICK' && report.stages?.length" class="review-stages" aria-label="本场四阶段完成情况">
+          <ol v-if="(!session.sessionType || session.sessionType === 'COMPREHENSIVE') && report.stages?.length" class="review-stages" aria-label="本场四阶段完成情况">
             <li v-for="stage in report.stages || []" :key="stage.id">
               <strong>{{ stage.label }}</strong>
               <span>{{ stageLabels[stage.status] }} · {{ stage.answeredCount }} 次作答</span>
@@ -522,6 +543,17 @@ watch(() => props.session.id, () => {
                   <a v-for="sid in sourceIds(entry.finding)" :key="sid" class="text-link" :href="`#interview-source-${sid}`">{{ session.sources.find(s => s.id === sid)?.title }}</a>
                 </div>
               </template>
+              <div v-if="entry.answer" class="review-actions">
+                <button
+                  type="button"
+                  class="btn btn-glass btn-sm"
+                  :disabled="practiceBusy === entry.question.id"
+                  :data-practice-original="entry.question.id"
+                  @click="practiceOriginal(entry.question.id)"
+                >
+                  {{ practiceBusy === entry.question.id ? '正在准备原题…' : '原题重练' }}
+                </button>
+              </div>
             </article>
           </details>
           <p v-if="!groups.length" class="review-help">本场尚无已问问题，未生成逐题能力判断。</p>

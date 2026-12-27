@@ -6,7 +6,6 @@ import AppLayout from './components/layout/AppLayout.vue'
 import { request } from './api'
 import type { Health } from './types'
 import ReportTools from './components/training/ReportTools.vue'
-import LinkedConfigure from './components/training/LinkedConfigure.vue'
 import SessionPracticeTools from './components/training/SessionPracticeTools.vue'
 import { navigationFor, trainingNavigation } from './navigation'
 
@@ -83,12 +82,7 @@ onModelConfigurationChanged(refreshHealth)
     </section>
 
     <div class="training-route-surface">
-      <LinkedConfigure
-        v-if="props.trainingEnabled && route.path === '/configure/quick' && typeof route.query.trainingLinkId === 'string'"
-        :key="route.fullPath"
-      />
       <RouterView
-        v-else
         :key="route.meta.trainingWorkspace ? 'training-workspace' : route.meta.jobSearchWorkspace ? 'job-search-workspace' : route.fullPath"
         v-slot="{ Component }"
       >

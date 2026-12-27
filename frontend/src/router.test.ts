@@ -18,10 +18,15 @@ it('快速练习入口独立保留配置参数和锚点', async () => {
 
 it.each([
   '/configure/quick?trainingLinkId=linked&role=Java',
-  '/configure/resume', '/configure/project', '/sessions/same-id', '/reports/same-id', '/history/same-id/replay',
+  '/configure/resume', '/configure/project', '/reports/same-id', '/history/same-id/replay',
 ])('统一入口保留原有配置、关联训练与历史路由：%s', async path => {
   await router.push(path)
   expect(router.currentRoute.value.fullPath).toBe(path)
+})
+
+it('旧工作台地址重定向到旧历史报告只读页', async () => {
+  await router.push('/sessions/same-id')
+  expect(router.currentRoute.value.fullPath).toBe('/reports/same-id')
 })
 
 it.each(['/interview-v3', '/interview-v3/same-id', '/history/v3/same-id/replay'])('历史综合地址仍匹配同一业务页面：%s', async path => {

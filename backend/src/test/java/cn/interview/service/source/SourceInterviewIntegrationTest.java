@@ -56,20 +56,20 @@ class SourceInterviewIntegrationTest {
         assertThat(get("/api/materials").toString()).contains("b".repeat(40));
     }
 
-    @Test void focusedSnapshotSurvivesUnbindingAndOnlyReportExposesCode()throws Exception {
+    @Test void projectDeepDiveSnapshotSurvivesUnbindingAndOnlyReportExposesCode()throws Exception {
         var project=project();String pid=project.path("id").asText();
         assertThat(project.path("repository").path("commitSha").asText()).isEqualTo("a".repeat(40));
-        var s=post("/api/sessions",json.createObjectNode().put("mode","PROJECT").put("materialId",pid).put("durationMinutes",5));String id=s.path("id").asText();
+        var s=post("/api/interviews",request().put("sessionType","PROJECT").put("role","Java后端").put("level","JUNIOR").put("projectId",pid).put("plannedQuestionCount",3));
+        String id=s.path("id").asText();
+        s=waitFor(id,"IN_PROGRESS");
         assertThat(s.path("sourceCode").path("status").asText()).isEqualTo("READY");
-        assertThat(s.path("messages").get(0).path("hasCodeEvidence").asBoolean()).isTrue();
         assertThat(s.toString()).doesNotContain("IllegalStateException","snippet","codeEvidenceIds");
         mvc.perform(put("/api/materials/"+pid).contentType("application/json").content("{\"name\":\"合成订单项目\",\"content\":\"修改后的项目说明\",\"githubUrl\":\"\"}")).andExpect(status().isOk());
-        post("/api/sessions/"+id+"/finish",json.createObjectNode());
-        var report=get("/api/sessions/"+id+"/report");
+        post("/api/interviews/"+id+"/finish",request().put("expectedRevision",s.path("revision").asInt()));
+        s=waitFor(id,"REPORT_READY");
+        var report=s.path("report");
         assertThat(report.path("sourceCode").path("commitSha").asText()).isEqualTo("a".repeat(40));
         assertThat(report.path("sourceCode").path("evidence").toString()).contains("IllegalStateException");
-        assertThat(report.path("sourceQuestions").size()).isEqualTo(1);
-        assertThat(new SqliteStore(DATA.toString(),json).session(id).path("sourceCode")).isEqualTo(focusedStore.session(id).path("sourceCode"));
     }
     @Test void comprehensiveUsesActualEndpointAndKeepsSourceVersionOnRefresh()throws Exception {
         var project=project();var s=post("/api/interviews",request().put("role","Java后端").put("level","JUNIOR").put("projectId",project.path("id").asText()));String id=s.path("id").asText();s=waitFor(id,"READY");
@@ -90,10 +90,5 @@ class SourceInterviewIntegrationTest {
         assertThat(s.path("allowedActions").toString()).contains("continue-without-source");
         post("/api/interviews/"+id+"/continue-without-source",request().put("expectedRevision",s.path("revision").asInt()));s=waitFor(id,"READY");
         assertThat(s.path("sourceCode").path("status").asText()).isEqualTo("SKIPPED");
-        var focused=post("/api/sessions",json.createObjectNode().put("mode","PROJECT").put("materialId",project.path("id").asText()).put("durationMinutes",5));String fid=focused.path("id").asText();
-        assertThat(focused.path("status").asText()).isEqualTo("FAILED");
-        focused=post("/api/sessions/"+fid+"/continue-without-source",json.createObjectNode());
-        assertThat(focused.path("status").asText()).isEqualTo("IN_PROGRESS");
-        assertThat(focused.path("sourceCode").path("commitSha").asText()).isEqualTo("a".repeat(40));
     }
 }

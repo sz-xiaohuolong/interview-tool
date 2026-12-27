@@ -16,8 +16,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UnconfiguredIntegrationTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r)throws Exception{String dir=Files.createTempDirectory("unconfigured-").toString();r.add("app.data-dir",()->dir);}
     @Autowired MockMvc mvc;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @Test void missingKeyIsVisibleAndNeverFallsBackToMock()throws Exception{
         mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(false)).andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.baseUrl").doesNotExist());
-        mvc.perform(post("/api/sessions").contentType("application/json").content("{\"mode\":\"QUICK\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED")).andExpect(jsonPath("$.mock").value(false)).andExpect(jsonPath("$.messages.length()").value(0));
+        String resume=mvc.perform(post("/api/materials").contentType("application/json").content("{\"kind\":\"RESUME\",\"name\":\"简历\",\"content\":\"负责 Java 后端开发\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String resumeId=json.readTree(resume).path("id").asText();
+        mvc.perform(post("/api/predictions").contentType("application/json").content("{\"resumeId\":\""+resumeId+"\"}"))
+            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MODEL_NOT_CONFIGURED"));
     }
 }

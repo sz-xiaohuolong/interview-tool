@@ -79,6 +79,18 @@ describe('综合面试 面试客户端接口归属', () => {
   expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ sessionType: 'QUICK', role: 'Java 后端工程师', level: 'JUNIOR', plannedQuestionCount: 5, resumeId: '', jdId: '', jd: '', requestId: 'quick-request' })
 })
 
+it('项目深挖与单题模拟正常传递对应参数，仅快速练习清空资料', async () => {
+  const fetcher = mockEndpoint('/api/interviews', { id: 'typed-created' })
+  await createSession({ sessionType: 'PROJECT', role: 'Java 后端工程师', level: 'SENIOR', projectId: 'p1', jdId: 'j1', jd: '要求', plannedQuestionCount: 8, resumeId: '' }, 'proj-req')
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+    sessionType: 'PROJECT', role: 'Java 后端工程师', level: 'SENIOR', projectId: 'p1', jdId: 'j1', jd: '要求', plannedQuestionCount: 8, requestId: 'proj-req',
+  })
+  await createSession({ sessionType: 'SINGLE', role: 'Java 后端工程师', level: 'JUNIOR', predictionId: 'pred-1', questionId: 'q-1', resumeId: '', jdId: '', jd: '' }, 'single-req')
+  expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toEqual({
+    sessionType: 'SINGLE', role: 'Java 后端工程师', level: 'JUNIOR', predictionId: 'pred-1', questionId: 'q-1', jd: '', requestId: 'single-req',
+  })
+})
+
 it('Agent 复习预检使用专用同源 POST，输入只携带选题配置', async () => {
   const options = { role: 'Agent 应用工程师', level: 'JUNIOR', plannedQuestionCount: 3, agentTopics: ['AGENT_CONTEXT_MEMORY'] }
   const result = { eligible: true, requestedCount: 3, reviewAvailable: 1, newSupplementCount: 2, canStart: true, requiresAcknowledgement: true, message: '需要补新。' }

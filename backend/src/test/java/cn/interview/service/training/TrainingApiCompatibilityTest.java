@@ -1,5 +1,7 @@
 package cn.interview.service.training;
 
+import cn.interview.mapper.SqliteStore;
+import cn.interview.testsupport.LegacySessionFixtures;
 import cn.interview.testsupport.SyntheticTrainingData;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,6 +29,7 @@ class TrainingApiCompatibilityTest {
     @DynamicPropertySource static void config(DynamicPropertyRegistry registry) { registry.add("app.data-dir", DATA::toString); }
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired SqliteStore legacy;
 
     @Test void 新训练入口创建后旧地址读取相同记录且重复请求不另建故事() throws Exception {
         var body = json.writeValueAsBytes(Map.of("requestId", UUID.randomUUID().toString(), "templateKind", "STAR"));
@@ -67,35 +70,18 @@ class TrainingApiCompatibilityTest {
         var versionInput = input().put("expectedVersion", story.path("revision").asInt());versionInput.putObject("fields");
         story = createdAndReplay(storyPath + "/versions", versionInput);
         createdAndReplay(storyPath + "/input-preparations", input().put("expectedVersion", story.path("revision").asInt()));
-        createdAndReplay("/api/training/design-sessions", input().put("scenarioId", "ORDER_SERVICE"));
 
-        var source = postJson("/api/sessions", Map.of("durationMinutes", 5));String sid = source.path("id").asText();
-        postJson("/api/sessions/" + sid + "/answers", Map.of("content", "合成原答：通过事务回滚处理失败。", "requestId", UUID.randomUUID().toString(), "expectedMessageId", source.path("messages").get(0).path("id").asText()));
-        postJson("/api/sessions/" + sid + "/finish", Map.of());
+        var source = LegacySessionFixtures.saveCompleted(legacy, json, "QUICK", "Java 后端", "通用岗位知识",
+            "请说明你在项目中如何保证数据一致性？", "合成原答：通过事务回滚处理失败。", null, null, null, false);
+        String sid = source.path("id").asText();
         var practice = createdAndReplay("/api/training/practice-cases", input().put("sourceKind", "SESSION").put("sourceId", sid).put("messageId", source.path("messages").get(0).path("id").asText()));
         String cid = practice.path("id").asText();
         var attempt = createdAndReplay("/api/training/practice-cases/" + cid + "/attempts", input().put("exposureDeclaration", "UNKNOWN"));
         postJson("/api/training/practice-attempts/" + attempt.path("id").asText() + "/submit", input().put("expectedVersion", attempt.path("revision").asInt()).put("answer", "合成新答：明确事务、回滚和幂等边界。"));
-        createdAndReplay("/api/training/practice-cases/" + cid + "/evaluation-groups", input().put("attemptId", attempt.path("id").asText()));
         var original = read("/api/training/practice-cases/" + cid + "/attempts").path("items").get(0);
-        createdAndReplay("/api/training/practice-comparisons", input().put("mode", "COMPARE").put("leftAttemptId", original.path("id").asText()).put("rightAttemptId", attempt.path("id").asText()));
         createdAndReplay("/api/training/practice-comparisons", input().put("mode", "REEVALUATE_PAIR").put("leftAttemptId", original.path("id").asText()).put("rightAttemptId", attempt.path("id").asText()));
         var preview = read("/api/training/review-import-preview?sessionId=" + sid);
-        var imported = createdAndReplay("/api/training/review-imports", input().put("sessionId", sid).put("expectedReportHash", preview.path("reportHash").asText()));
-        var item = imported.path("items").get(0);String reviewId = item.path("id").asText();
-        var confirm = input().put("expectedVersion", item.path("revision").asInt()).put("action", "CONFIRM");confirm.putArray("skillIds").add("JAVA.TRANSACTIONS");
-        postJson("/api/training/review-items/" + reviewId + "/actions", confirm);
-        createdAndReplay("/api/training/training-links", input().put("sourceKind", "REVIEW").put("sourceId", reviewId));
-    }
-
-    @Test void JD清单诊断和冲刺创建保留正式地址与别名的幂等契约() throws Exception {
-        var manifest=createdAndReplay("/api/training/jd-diagnostics/input-preparations",input().put("jdText","熟悉 Java 事务与幂等"));
-        var diagnostic=createdAndReplay("/api/training/jd-diagnostics",input().put("manifestId",manifest.path("manifestId").asText()).put("manifestHash",manifest.path("manifestHash").asText()));
-        String did=diagnostic.path("id").asText(),rid=diagnostic.path("requirements").get(0).path("id").asText();
-        var confirm=input().put("expectedVersion",diagnostic.path("revision").asInt());confirm.putArray("requirementIds").add(rid);
-        postJson("/api/training/jd-diagnostics/"+did+"/confirm",confirm);
-        var sprint=input().put("confirmedDiagnosticId",did);
-        sprint.putArray("actions").addObject().put("requirementId",rid).put("type","VERIFY_REQUIREMENT").put("purpose","核对事务边界").put("completionCondition","说明失败与重试结果");
-        createdAndReplay("/api/training/sprints",sprint);
+        createdAndReplay("/api/training/review-imports", input().put("sessionId", sid).put("expectedReportHash", preview.path("reportHash").asText()));
+        assertThat(read("/api/training/available-materials")).isEqualTo(read("/api/v2/available-materials"));
     }
 }

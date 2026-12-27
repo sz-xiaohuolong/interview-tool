@@ -40,8 +40,7 @@ public class ProjectGapService implements ModelTaskHandler {
             if (!source.path("reportStatus").asText().equals("READY")) throw RecoveryException.conflict("V2_SOURCE_NOT_READY", "请等待原场次复盘完成后补练");
             source.set("matrix", legacy.report(id).path("matrix").deepCopy());
         } else {
-            var provider = sources.stream().filter(s -> s.supports(kind)).findFirst().orElseThrow(() -> RecoveryException.invalid("当前运行环境没有该来源模块"));
-            source = provider.source(id);
+            source = GapPracticeSupport.requireSource(sources, kind, "当前运行环境没有该来源模块").source(id);
             if (!source.has("matrix")) source.set("matrix", source.path("report").path("matrix").deepCopy());
             if (!source.path("status").asText().equals("REPORT_READY")) throw RecoveryException.conflict("V2_SOURCE_NOT_READY", "请等待原场次复盘完成后补练");
         }
@@ -56,37 +55,20 @@ public class ProjectGapService implements ModelTaskHandler {
         throw RecoveryException.invalid("本场矩阵没有该检查点");
     }
 
-    private ObjectNode find(String kind, String sourceId, String checkpointId) {
-        for (String id : db.ids("v2_practice_cases", "source_id", sourceId)) {
-            var row = db.get("v2_practice_cases", id);
-            if (row.path("contextOrigin").asText().equals("PROJECT_GAP") && row.path("sourceSessionKind").asText().equals(kind) && row.path("checkpointId").asText().equals(checkpointId)) return row;
-        }
-        return null;
-    }
-
     private ObjectNode view(ObjectNode row) {
-        var out = db.object().put("caseId", row.path("id").asText()).put("checkpointId", row.path("checkpointId").asText())
-                .put("status", row.path("status").asText()).put("sourceKind", row.path("sourceSessionKind").asText()).put("sourceId", row.path("sourceId").asText());
-        if (row.hasNonNull("operationId")) out.set("operationId", row.path("operationId"));
-        var ids = db.recentAttemptIds(row.path("id").asText());
-        if (!ids.isEmpty()) {
-            var attempt = db.get("v2_practice_attempts", ids.getFirst());
-            out.putObject("latestAttempt").put("id", attempt.path("id").asText()).put("status", attempt.path("status").asText());
-        }
-        return out;
+        return GapPracticeSupport.baseView(db, row)
+                .put("checkpointId", row.path("checkpointId").asText())
+                .put("sourceKind", row.path("sourceSessionKind").asText());
     }
 
     public ObjectNode list(String kind, String sourceId) {
-        source(kind, sourceId); var out = db.object(); var items = out.putArray("items");
-        for (String id : db.ids("v2_practice_cases", "source_id", sourceId)) {
-            var row = db.get("v2_practice_cases", id);
-            if (row.path("contextOrigin").asText().equals("PROJECT_GAP") && row.path("sourceSessionKind").asText().equals(kind)) items.add(view(row));
-        }
-        return out;
+        source(kind, sourceId);
+        return GapPracticeSupport.listCases(db, sourceId, "PROJECT_GAP", kind, this::view);
     }
 
     public ObjectNode get(String kind, String sourceId, String checkpointId) {
-        checkpoint(source(kind, sourceId), checkpointId); var row = find(kind, sourceId, checkpointId);
+        checkpoint(source(kind, sourceId), checkpointId);
+        var row = GapPracticeSupport.findCase(db, sourceId, "PROJECT_GAP", kind, r -> r.path("checkpointId").asText().equals(checkpointId));
         return row == null ? db.object().put("checkpointId", checkpointId).putNull("caseId") : view(row);
     }
 
@@ -94,8 +76,9 @@ public class ProjectGapService implements ModelTaskHandler {
         required(body, "requestId", 120);
         var source = source(kind, sourceId); var item = checkpoint(source, checkpointId);
         if (item.path("status").asText().equals("CLEAR")) throw RecoveryException.invalid("本项已讲清，请从待补强或未覆盖项开始定向补练");
-        var existing = find(kind, sourceId, checkpointId); if (existing != null) return view(existing);
-        if (source.path("mock").asBoolean() != runner.isMock()) throw RecoveryException.conflict("V2_MODEL_MODE_CHANGED", "来源与当前模型模式不同，请切回原模式");
+        var existing = GapPracticeSupport.findCase(db, sourceId, "PROJECT_GAP", kind, r -> r.path("checkpointId").asText().equals(checkpointId));
+        if (existing != null) return view(existing);
+        GapPracticeSupport.requireMockMatch(source, runner);
         // 操作键由来源和检查点确定，用户换请求标识或刷新也不会重复生成同一缺口题。
         String scope = kind + ":" + sourceId + ":" + checkpointId;
         var request = db.object().put("requestId", "project-gap-v1").put("sourceKind", kind).put("sourceId", sourceId).put("checkpointId", checkpointId);

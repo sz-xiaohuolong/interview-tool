@@ -50,7 +50,8 @@ describe('真实 综合面试 路由下的共用历史入口', () => {
     vi.stubGlobal('fetch', fetcher)
     await render()
     expect(wrapper!.get('[role="alert"]').text()).toContain('综合面试接口暂不可用')
-    expect(wrapper!.get('a[href="/sessions/same-id"]').text()).toContain('合成旧面试')
+    expect(wrapper!.get('a[href="/reports/same-id"]').text()).toContain('合成旧面试')
+    expect(wrapper!.find('a[href="/sessions/same-id"]').exists()).toBe(false)
     expect(wrapper!.find('a[href="/interviews/same-id"]').exists()).toBe(false)
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
@@ -66,4 +67,18 @@ describe('真实 综合面试 路由下的共用历史入口', () => {
   const entry = wrapper!.get('a[href="/interviews/same-id"]')
   expect(entry.text()).toContain('快速练习')
   expect(entry.text()).toContain('已回答 4 次')
+})
+
+it.each([
+  ['PROJECT', '项目深挖'],
+  ['SINGLE', '押题单题'],
+])('新 %s 记录显示对应业务标签并走现代工作台', async (sessionType, label) => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/sessions') return respond([])
+    if (url === '/api/interviews') return respond([{ ...summary, sessionType, answerCount: 2 }])
+    throw new Error(`出现未约定的接口：${url}`)
+  })
+  await render()
+  const entry = wrapper!.get('a[href="/interviews/same-id"]')
+  expect(entry.text()).toContain(label)
 })

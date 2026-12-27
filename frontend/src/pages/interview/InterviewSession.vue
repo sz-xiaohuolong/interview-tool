@@ -13,7 +13,7 @@ import SourceCodeEvidence from '../../components/interview/SourceCodeEvidence.vu
 import ReportReview from '../../components/interview/InterviewReport.vue'
 import KnowledgeSources from '../../components/interview/KnowledgeSources.vue'
 import PrismCrystal from '../../components/prism/PrismCrystal.vue'
-import { displayDate, getSession, levelLabels, mutateSession, requestId, statusLabels } from '../../api/interviews'
+import { displayDate, getSession, levelLabels, mutateSession, requestId, sessionTypeLabels, statusLabels } from '../../api/interviews'
 import type { InterviewConfig, InterviewSession, MutationBody, ReviewFinding, SessionAction } from '../../models/interview'
 
 const route = useRoute(), id = String(route.params.id)
@@ -25,8 +25,26 @@ const config = ref<InterviewConfig>({ role: '', level: '', resumeId: '', jdId: '
 const now = ref(Date.now()), answerStarted = ref(0), messagesPanel = ref<HTMLElement | null>(null)
 const timingReceivedAt = ref(Date.now())
 const speech = ref<InstanceType<typeof SpeechInput> | null>(null)
-const quick = computed(() => session.value?.sessionType === 'QUICK')
-const enhanced = computed(() => !quick.value && session.value?.experienceVersion === 1)
+const sessionType = computed(() => session.value?.sessionType || 'COMPREHENSIVE')
+const quick = computed(() => sessionType.value === 'QUICK')
+const isProject = computed(() => sessionType.value === 'PROJECT')
+const isSingle = computed(() => sessionType.value === 'SINGLE')
+const autoStarted = computed(() => quick.value || isProject.value || isSingle.value)
+const enhanced = computed(() => !autoStarted.value && session.value?.experienceVersion === 1)
+const showProjectMatrix = computed(() => (enhanced.value || isProject.value) && !!session.value?.report?.matrix && session.value.report.version !== 2)
+const backTarget = computed(() => {
+  if (quick.value) return { to: '/configure/quick', label: '快速练习' }
+  if (isProject.value) return { to: '/configure/project', label: '项目深挖' }
+  if (isSingle.value) return { to: '/configure/resume', label: '押题单题' }
+  return { to: '/interviews', label: '综合面试与记录' }
+})
+const modeDisplay = computed(() => {
+  if (quick.value) return '快速练习'
+  if (isProject.value) return '项目深挖'
+  if (isSingle.value) return '押题单题'
+  if (enhanced.value) return session.value?.interviewMode === 'TIMED' ? `${session.value.timeLimitMinutes} 分钟计时实战` : '不限时训练'
+  return `${session.value?.durationMinutes} 分钟目标`
+})
 const remainingMs = computed(() => {
   const timing = session.value?.timing
   if (!timing?.enabled) return 0
@@ -74,7 +92,7 @@ const clockParts = computed(() => {
 })
 const waitingSeconds = computed(() => Math.max(0, Math.floor((now.value - answerStarted.value) / 1000)))
 const beforeStart = computed(() => !!session.value && !hasStarted.value)
-const editable = computed(() => !quick.value && beforeStart.value && ['READY', 'FAILED', 'INTERRUPTED'].includes(session.value?.status || ''))
+const editable = computed(() => !autoStarted.value && beforeStart.value && ['READY', 'FAILED', 'INTERRUPTED'].includes(session.value?.status || ''))
 const preparing = computed(() => !!session.value && !['READY', 'IN_PROGRESS', 'ANSWERING', 'REPORTING', 'REPORT_READY', 'COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(session.value.status))
 const reviewRunning = computed(() => session.value?.status === 'REPORTING')
 const working = computed(() => preparing.value || thinking.value || reviewRunning.value)
@@ -101,7 +119,13 @@ const stageIndex = computed(() => {
   if (/ANAL|RESUME|分析/.test(phase)) return 1
   return 0
 })
-const stageLabel = computed(() => reviewRunning.value ? '核对问答与来源，生成逐题复盘' : quick.value ? '正在准备岗位技术与工程场景问题' : ['排队等待', '分析简历与岗位', '检索相关知识', '准备本场题目'][stageIndex.value])
+const stageLabel = computed(() => {
+  if (reviewRunning.value) return '核对问答与来源，生成逐题复盘'
+  if (quick.value) return '正在准备岗位技术与工程场景问题'
+  if (isProject.value) return '正在围绕项目资料准备深挖问题'
+  if (isSingle.value) return '正在准备押题单题模拟'
+  return ['排队等待', '分析简历与岗位', '检索相关知识', '准备本场题目'][stageIndex.value]
+})
 const callCount = computed(() => session.value?.usage?.calls ?? session.value?.usage?.attempts)
 const hasTokenUsage = computed(() => typeof session.value?.usage?.promptTokens === 'number' || typeof session.value?.usage?.completionTokens === 'number')
 const tokenCount = (value: number | undefined) => typeof value === 'number' ? value.toLocaleString('zh-CN') : '未返回'
@@ -291,7 +315,7 @@ onMounted(async () => {
   } catch { /* 损坏的本地草稿不影响读取服务端已保存的会话。 */ }
   clockTimer = setInterval(() => { if (thinking.value || session.value?.timing?.enabled) now.value = Date.now() }, 250)
   await load()
-  if (!quick.value) void request<Material[]>('/materials').then(value => { if (!disposed) materials.value = value }).catch(() => {})
+  if (!autoStarted.value) void request<Material[]>('/materials').then(value => { if (!disposed) materials.value = value }).catch(() => {})
 })
 onUnmounted(() => {
   disposed = true
@@ -307,12 +331,12 @@ onUnmounted(() => {
   <div class="page interview-page interview-session-page" :class="{ 'is-room-page': isLiveRoom }">
     <!-- 非实时面试间状态（准备中、摘要确认、纠偏、复盘）：保持日光玻璃顶栏 -->
     <header v-if="!isLiveRoom" class="page-heading">
-      <nav class="interview-actions" :aria-label="quick ? '快速练习导航' : '综合面试导航'">
-        <RouterLink :to="quick ? '/configure/quick' : '/interviews'" class="text-link">← {{ quick ? '快速练习' : '综合面试与记录' }}</RouterLink>
+      <nav class="interview-actions" :aria-label="`${backTarget.label}导航`">
+        <RouterLink :to="backTarget.to" class="text-link">← {{ backTarget.label }}</RouterLink>
         <RouterLink to="/" class="text-link">返回练习概览</RouterLink>
       </nav>
       <h1>{{ session?.role || '综合面试' }}</h1>
-      <p v-if="session">{{ levelLabels[session.level] || session.level }} · {{ quick ? '快速练习' : enhanced ? session.interviewMode === 'TIMED' ? `${session.timeLimitMinutes} 分钟计时实战` : '不限时训练' : `${session.durationMinutes} 分钟目标` }}<span v-if="session.plannedQuestionCount"> · {{ quick ? '' : '计划 ' }}{{ session.plannedQuestionCount }} 道主问题{{ quick ? '，追问另计' : '，实际轮数灵活调整' }}</span> · {{ displayDate(session.createdAt) }}</p>
+      <p v-if="session">{{ levelLabels[session.level] || session.level }} · {{ modeDisplay }}<span v-if="isSingle"> · 单题深度追问</span><span v-else-if="session.plannedQuestionCount"> · {{ autoStarted ? '' : '计划 ' }}{{ session.plannedQuestionCount }} 道主问题{{ autoStarted ? '，追问另计' : '，实际轮数灵活调整' }}</span> · {{ displayDate(session.createdAt) }}</p>
     </header>
 
     <div v-if="state.error || state.pollError" class="session-alerts">
@@ -360,7 +384,7 @@ onUnmounted(() => {
         </ul>
       </details>
 
-      <p v-if="!quick && !isLiveRoom && !session.resumeId && session.report?.version !== 2" class="interview-note">本场未选择简历，不会推断你没有提供的项目经历。</p>
+      <p v-if="!autoStarted && !isLiveRoom && !session.resumeId && session.report?.version !== 2" class="interview-note">本场未选择简历，不会推断你没有提供的项目经历。</p>
 
       <!-- 非实时态（如已出旧版复盘）仍展示阶段进度 -->
       <section v-if="!isLiveRoom && enhanced && hasStarted && session.report?.version !== 2" class="plate interview-round-progress" aria-label="本场面试进度">
@@ -381,17 +405,17 @@ onUnmounted(() => {
       <!-- 准备中 / 复盘生成中（日光玻璃步骤卡） -->
       <section v-if="preparing || reviewRunning" class="plate interview-preparation" aria-labelledby="interview-progress-title" aria-live="polite" :data-phase="session.phase">
         <div class="heading-row">
-          <h2 id="interview-progress-title">{{ reviewRunning ? '正在查证复盘' : quick ? '正在准备本场问题' : '正在为你深度准备' }}</h2>
+          <h2 id="interview-progress-title">{{ reviewRunning ? '正在查证复盘' : autoStarted ? '正在准备本场问题' : '正在为你深度准备' }}</h2>
           <span class="spinner" aria-hidden="true"></span>
         </div>
         <p role="status">{{ stageLabel }}</p>
         <p class="tiny muted">{{ session.phase }}</p>
-        <ol v-if="preparing && !quick" class="interview-steps" aria-label="准备阶段">
+        <ol v-if="preparing && !autoStarted" class="interview-steps" aria-label="准备阶段">
           <li v-for="(label, index) in ['排队', '分析简历与岗位', '检索知识', '准备题目']" :key="label" :aria-current="index === stageIndex ? 'step' : undefined" :class="{ active: index === stageIndex, passed: index < stageIndex }">
             <span class="step-index num">{{ index + 1 }}</span>{{ label }}
           </li>
         </ol>
-        <p class="tiny muted">{{ reviewRunning ? '通常约 3 分钟。逐题核实依据，缺失或冲突会明确标记。' : quick ? '题目准备好后直接开始。可以离开页面，稍后从统一历史继续。' : '通常需要 1～3 分钟。任务在后台执行，可以先离开，回来后从记录继续。' }}</p>
+        <p class="tiny muted">{{ reviewRunning ? '通常约 3 分钟。逐题核实依据，缺失或冲突会明确标记。' : isProject ? '将围绕项目资料与源码证据自动开考，完成后可在复盘查看 7 维项目证据矩阵。' : isSingle ? '单题模拟就绪后直接进入追问与复盘。' : quick ? '题目准备好后直接开始。可以离开页面，稍后从统一历史继续。' : '通常需要 1～3 分钟。任务在后台执行，可以先离开，回来后从记录继续。' }}</p>
         <div class="interview-actions">
           <RouterLink to="/history" class="btn btn-glass btn-secondary btn-sm">返回记录，稍后再看</RouterLink>
           <button class="btn btn-ghost btn-sm" :disabled="!!state.busy" @click="mutate('cancel')">取消本场任务</button>
@@ -457,7 +481,7 @@ onUnmounted(() => {
         <!-- 暗色玻璃面试间顶栏 -->
         <header v-if="isLiveRoom" class="room-top">
           <div class="room-who">
-            <RouterLink :to="quick ? '/configure/quick' : '/interviews'" class="room-back" :aria-label="quick ? '返回快速练习' : '返回综合面试与记录'" :title="quick ? '返回快速练习' : '返回综合面试与记录'">
+            <RouterLink :to="backTarget.to" class="room-back" :aria-label="`返回${backTarget.label}`" :title="`返回${backTarget.label}`">
               <ArrowLeft :size="16" aria-hidden="true" />
             </RouterLink>
             <i class="mark mark-dark" aria-hidden="true">{{ roleInitial }}</i>
@@ -468,7 +492,7 @@ onUnmounted(() => {
                 <span v-if="session.mock" class="badge badge-orange">Mock 测试</span>
               </div>
               <small>
-                {{ levelLabels[session.level] || session.level }} · {{ quick ? '快速练习' : enhanced ? session.interviewMode === 'TIMED' ? `${session.timeLimitMinutes} 分钟计时实战` : '不限时训练' : `${session.durationMinutes} 分钟目标` }}<template v-if="session.plannedQuestionCount"> · {{ quick ? '' : '计划 ' }}{{ session.plannedQuestionCount }} 道主问题{{ quick ? '，追问另计' : '' }}</template> · {{ displayDate(session.createdAt) }}
+                {{ levelLabels[session.level] || session.level }} · {{ modeDisplay }}<template v-if="isSingle"> · 单题深度追问</template><template v-else-if="session.plannedQuestionCount"> · {{ autoStarted ? '' : '计划 ' }}{{ session.plannedQuestionCount }} 道主问题{{ autoStarted ? '，追问另计' : '' }}</template> · {{ displayDate(session.createdAt) }}
               </small>
             </div>
           </div>
@@ -537,7 +561,7 @@ onUnmounted(() => {
             <header class="chat-header">
               <div class="chat-header-left">
                 <i v-if="isLiveRoom" class="live-dot" :class="{ 'is-thinking': thinking, 'is-listening': speechListening }" aria-hidden="true" />
-                <h2 id="interview-dialogue-title">{{ session.report ? '本场原始问答' : quick ? '围绕技术，讲清思路' : '围绕经历，逐层深入' }}</h2>
+                <h2 id="interview-dialogue-title">{{ session.report ? '本场原始问答' : quick ? '围绕技术，讲清思路' : isProject ? '围绕项目，逐层深挖' : isSingle ? '围绕押题，深度作答' : '围绕经历，逐层深入' }}</h2>
               </div>
               <span class="tiny muted">每道主问题最多追问两次</span>
             </header>
@@ -649,7 +673,7 @@ onUnmounted(() => {
             <p v-if="!session.report.findings?.length" class="muted">样本不足，未生成逐题能力判断。</p>
           </section>
 
-          <ProjectEvidenceMatrix v-if="enhanced && session.report?.matrix && session.report.version !== 2" :matrix="session.report.matrix" source-kind="V3" :source-id="session.id" />
+          <ProjectEvidenceMatrix v-if="showProjectMatrix" :matrix="session.report!.matrix!" source-kind="V3" :source-id="session.id" />
 
           <!-- 右栏：暗色玻璃仪表舱（WebGL 棱面晶体 + 本场上下文 + 源码/知识依据） -->
           <aside class="interview-inspector" :class="{ desk: isLiveRoom }" aria-label="面试上下文与依据">
@@ -678,7 +702,7 @@ onUnmounted(() => {
                 </div>
                 <section class="inspector-context">
                   <h3>{{ session.role }}</h3>
-                  <p class="form-help">{{ levelLabels[session.level] || session.level }} · {{ quick ? '快速练习' : '综合面试' }}</p>
+                  <p class="form-help">{{ levelLabels[session.level] || session.level }} · {{ sessionTypeLabels[sessionType] || '综合面试' }}</p>
                   <dl class="context-data">
                     <div>
                       <dt>已提交回答</dt>
@@ -693,7 +717,7 @@ onUnmounted(() => {
                     <h4 class="context-project-title">{{ session.mainProject.name }}</h4>
                     <p class="context-project-brief">{{ session.mainProject.brief }}</p>
                   </template>
-                  <p v-if="!quick && !session.resumeId" class="form-help context-note">本场未选择简历，不会推断你没有提供的项目经历。</p>
+                  <p v-if="!autoStarted && !session.resumeId" class="form-help context-note">本场未选择简历，不会推断你没有提供的项目经历。</p>
                   <p v-if="session.timing?.enabled && !expired" class="form-help context-note">阅读、思考和作答计时；模型生成与系统等待不扣时。</p>
                   <p class="form-help context-note">正式作答时不展示参考答案。完成复盘后，可回查回答与技术依据。</p>
                 </section>

@@ -2,6 +2,7 @@ package cn.interview.service.training;
 
 import cn.interview.mapper.SqliteStore;
 import cn.interview.task.ModelCapacity;
+import cn.interview.testsupport.LegacySessionFixtures;
 import cn.interview.testsupport.SyntheticTrainingData;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,9 +30,8 @@ class TrainingModelFlowTest {
     @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired ModelCapacity capacity;@Autowired SqliteStore store;
     JsonNode call(String path,Object body)throws Exception{return json.readTree(mvc.perform(post(path).contentType("application/json").content(json.writeValueAsBytes(body))).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString());}
     JsonNode draft()throws Exception{
-        var s=call("/api/sessions",Map.of("durationMinutes",5));String sid=s.path("id").asText();
-        call("/api/sessions/"+sid+"/answers",Map.of("content","用于测试的原始回答","requestId","answer","expectedMessageId",s.path("messages").get(0).path("id").asText()));
-        call("/api/sessions/"+sid+"/finish",Map.of());
+        var s=LegacySessionFixtures.saveCompleted(store,json,"QUICK","Java 后端","通用岗位知识","请说明事务处理？","用于测试的原始回答",null,null,null,false);
+        String sid=s.path("id").asText();
         var c=call("/api/v2/practice-cases",Map.of("requestId",UUID.randomUUID().toString(),"sourceKind","SESSION","sourceId",sid,"messageId",s.path("messages").get(0).path("id").asText()));
         return call("/api/v2/practice-cases/"+c.path("id").asText()+"/attempts",Map.of("requestId","draft","exposureDeclaration","UNKNOWN"));
     }

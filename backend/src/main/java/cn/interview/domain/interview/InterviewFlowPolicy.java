@@ -16,7 +16,7 @@ public enum InterviewFlowPolicy {
   QUICK {
     @Override public ObjectNode normalize(ObjectNode body) {
       var out=body.deepCopy();
-      for(String key:List.of("resumeId","jdId","jd","projectId","projectBrief"))
+      for(String key:List.of("resumeId","jdId","jd","projectId","projectBrief","predictionId","questionId"))
         if(out.has(key) && !out.path(key).isNull() && (!out.path(key).isTextual() || !out.path(key).asText().isBlank()))
           throw ApiException.bad("快速练习只使用岗位配置，不接收个人资料或JD");
       if(out.has("timeLimitMinutes") || (out.has("interviewMode") && !out.path("interviewMode").asText().equals("TRAINING")))
@@ -26,6 +26,34 @@ public enum InterviewFlowPolicy {
       if(out.has("plannedQuestionCount") && (!count.isIntegralNumber() || !count.canConvertToInt() || !Set.of(3,5,8).contains(count.asInt())))
         throw ApiException.bad("快速练习请选择3、5或8道主问题");
       if(!out.has("plannedQuestionCount"))out.put("plannedQuestionCount",5);
+      return out;
+    }
+    @Override public boolean autoStart() { return true; }
+  },
+  PROJECT {
+    @Override public ObjectNode normalize(ObjectNode body) {
+      var out=body.deepCopy();
+      if(out.has("timeLimitMinutes") || (out.has("interviewMode") && !out.path("interviewMode").asText().equals("TRAINING")))
+        throw ApiException.bad("项目深挖不使用计时实战配置");
+      if(!out.has("level"))out.put("level","JUNIOR");
+      if(out.path("projectId").asText("").isBlank() && out.path("projectBrief").asText("").isBlank())
+        throw ApiException.bad("项目深挖请选择项目资料或填写项目简介");
+      JsonNode count=out.path("plannedQuestionCount");
+      if(out.has("plannedQuestionCount") && (!count.isIntegralNumber() || !count.canConvertToInt() || !Set.of(3,5,8).contains(count.asInt())))
+        throw ApiException.bad("项目深挖请选择3、5或8道主问题");
+      if(!out.has("plannedQuestionCount"))out.put("plannedQuestionCount",5);
+      return out;
+    }
+    @Override public boolean autoStart() { return true; }
+  },
+  SINGLE {
+    @Override public ObjectNode normalize(ObjectNode body) {
+      var out=body.deepCopy();
+      if(out.path("predictionId").asText("").isBlank() || out.path("questionId").asText("").isBlank())
+        throw ApiException.bad("单题模拟必须提供押题记录与具体问题");
+      if(out.path("role").asText("").isBlank())out.put("role","简历押题");
+      if(!out.has("level"))out.put("level","JUNIOR");
+      out.put("plannedQuestionCount",1);
       return out;
     }
     @Override public boolean autoStart() { return true; }
@@ -41,6 +69,8 @@ public enum InterviewFlowPolicy {
     throw ApiException.bad("请选择有效面试类型");
   }
   public static InterviewFlowPolicy forSession(JsonNode session) {
-    return session.path("sessionType").asText().equals("QUICK")?QUICK:COMPREHENSIVE;
+    String raw = session.path("sessionType").asText("COMPREHENSIVE");
+    for(var policy:values())if(policy.name().equals(raw))return policy;
+    return COMPREHENSIVE;
   }
 }

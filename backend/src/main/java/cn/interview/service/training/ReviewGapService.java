@@ -28,9 +28,7 @@ public class ReviewGapService implements ModelTaskHandler {
     private ObjectNode source(String kind, String id) {
         db.enabled();
         if (!kind.equals("V3")) throw RecoveryException.invalid("当前只支持综合面试综合复盘的内容补练");
-        var provider = sources.stream().filter(s -> s.supports(kind)).findFirst()
-                .orElseThrow(() -> RecoveryException.invalid("当前运行环境没有综合面试来源模块"));
-        var source = provider.source(id);
+        var source = GapPracticeSupport.requireSource(sources, kind, "当前运行环境没有综合面试来源模块").source(id);
         if (!source.path("status").asText().equals("REPORT_READY") || source.path("reviewVersion").asInt() != 2 || source.path("report").path("version").asInt() != 2)
             throw RecoveryException.conflict("V2_SOURCE_NOT_READY", "该场次没有新版复盘，不会自动重算历史");
         return source;
@@ -42,39 +40,19 @@ public class ReviewGapService implements ModelTaskHandler {
         }
         throw RecoveryException.invalid("该题没有本场已答的内容缺口");
     }
-    private ObjectNode find(String sourceId, String qid) {
-        for (String id : db.ids("v2_practice_cases", "source_id", sourceId)) {
-            var row = db.get("v2_practice_cases", id);
-            if (row.path("contextOrigin").asText().equals("REVIEW_GAP") && row.path("sourceSessionKind").asText().equals("V3")
-                    && row.path("sourceQuestionId").asText().equals(qid)) return row;
-        }
-        return null;
-    }
     private ObjectNode view(ObjectNode row) {
-        var out = db.object().put("caseId", row.path("id").asText()).put("questionId", row.path("sourceQuestionId").asText())
-                .put("sourceId", row.path("sourceId").asText()).put("status", row.path("status").asText());
-        if (row.hasNonNull("operationId")) out.set("operationId", row.path("operationId"));
-        var attempts = db.recentAttemptIds(row.path("id").asText());
-        if (!attempts.isEmpty()) {
-            var a = db.get("v2_practice_attempts", attempts.getFirst());
-            out.putObject("latestAttempt").put("id", a.path("id").asText()).put("status", a.path("status").asText());
-        }
-        return out;
+        return GapPracticeSupport.baseView(db, row).put("questionId", row.path("sourceQuestionId").asText());
     }
     public ObjectNode list(String kind, String id) {
-        source(kind, id); var out = db.object(); var items = out.putArray("items");
-        for (String cid : db.ids("v2_practice_cases", "source_id", id)) {
-            var row = db.get("v2_practice_cases", cid);
-            if (row.path("contextOrigin").asText().equals("REVIEW_GAP") && row.path("sourceSessionKind").asText().equals(kind)) items.add(view(row));
-        }
-        return out;
+        source(kind, id);
+        return GapPracticeSupport.listCases(db, id, "REVIEW_GAP", kind, this::view);
     }
     public ObjectNode create(String kind, String id, String qid, JsonNode body) {
         required(body, "requestId", 120);
         var source = source(kind, id); var finding = finding(source, qid);
-        var existing = find(id, qid); if (existing != null) return view(existing);
-        if (source.path("mock").asBoolean() != runner.isMock())
-            throw RecoveryException.conflict("V2_MODEL_MODE_CHANGED", "来源与当前模型模式不同，请切回原模式");
+        var existing = GapPracticeSupport.findCase(db, id, "REVIEW_GAP", "V3", row -> row.path("sourceQuestionId").asText().equals(qid));
+        if (existing != null) return view(existing);
+        GapPracticeSupport.requireMockMatch(source, runner);
         var input = db.object().put("role", source.path("role").asText()).put("level", source.path("level").asText()).put("questionId", qid);
         var messages = source.path("messages"); boolean answered = false;
         for (int i = 0; i + 1 < messages.size(); i++) {

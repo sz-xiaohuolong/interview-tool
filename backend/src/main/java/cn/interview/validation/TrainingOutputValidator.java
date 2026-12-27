@@ -153,75 +153,6 @@ public class TrainingOutputValidator {
         return "UNKNOWN";
     }
 
-    ObjectNode diagnostic(ObjectNode raw, ObjectNode input) {
-        keys(raw, "requirements", "hasMore", "coverageNotice");
-        if (!raw.path("hasMore").isBoolean() || !raw.path("coverageNotice").isTextual()) throw invalid();
-        if (raw.path("hasMore").asBoolean() || raw.path("requirements").size() > 12)
-            throw new RecoveryException(422, "V2_JD_SCOPE_TOO_LARGE", "本次 JD 超过12条要求，请缩小范围并重新预览；没有覆盖旧诊断。", "EDIT_INPUT");
-        if (!raw.path("requirements").isArray() || raw.path("requirements").isEmpty()) throw invalid();
-        var out = raw.deepCopy();
-        boolean hasMaterials = false, truncated = false;
-        for (JsonNode s : input.path("snapshots"))
-            if (s.path("purpose").asText().equals("MATERIAL")) {
-                hasMaterials = true;
-                truncated |= s.path("truncated").asBoolean();
-            }
-        var seen = new HashSet<String>();
-        for (JsonNode requirement : out.path("requirements")) {
-            keys(requirement, "jdQuote", "importance", "priorityReason", "materialCoverage", "trainingStatus", "evidenceRefs", "trainingEventIds", "trainingBindings");
-            String quote = requirement.path("jdQuote").asText();
-            if (!seen.add(quote) || quote.length() > 10000) throw invalid();
-            var jdRef = ref(json.createObjectNode().put("kind", "QUOTE").put("snapshotId", "jd").put("quote", quote), input, "jd", Set.of("JD_REQUIREMENT"));
-            ((ObjectNode) requirement).set("jdEvidence", jdRef);
-            if (!Set.of("REQUIRED", "PREFERRED", "UNSPECIFIED").contains(requirement.path("importance").asText()) || !requirement.path("priorityReason").isTextual() || requirement.path("priorityReason").asText().length() > 2000)
-                throw invalid();
-            String coverage = requirement.path("materialCoverage").asText(), training = requirement.path("trainingStatus").asText();
-            if (!Set.of("MENTIONED", "NOT_MENTIONED", "INCOMPLETE").contains(coverage) || !Set.of("UNVERIFIED", "GAP", "SUPPORTED", "DISPUTED").contains(training))
-                throw invalid();
-            var evidence = refs(requirement.path("evidenceRefs"), input, null, Set.of("JD_REQUIREMENT"));
-            boolean materialQuote = false;
-            for (JsonNode r : evidence)
-                if (r.path("kind").asText().equals("QUOTE")) for (JsonNode s : input.path("snapshots"))
-                    if (s.path("id").asText().equals(r.path("snapshotId").asText()) && s.path("purpose").asText().equals("MATERIAL"))
-                        materialQuote = true;
-            if (coverage.equals("MENTIONED") && (!hasMaterials || !materialQuote) || coverage.equals("NOT_MENTIONED") && truncated)
-                throw invalid();
-            if (coverage.equals("NOT_MENTIONED") && hasMaterials) for (JsonNode snapshot : input.path("snapshots"))
-                if (snapshot.path("purpose").asText().equals("MATERIAL")) {
-                    boolean checked = false;
-                    for (JsonNode r : evidence)
-                        checked |= r.path("kind").asText().equals("ABSENCE_CHECK") && r.path("snapshotId").asText().equals(snapshot.path("id").asText());
-                    if (!checked) throw invalid();
-                }
-            ((ObjectNode) requirement).put("materialProvided", hasMaterials);
-            ((ObjectNode) requirement).set("evidenceRefs", evidence);
-            if (!requirement.path("trainingEventIds").isArray() || requirement.path("trainingEventIds").size() > 20 || !requirement.path("trainingBindings").isArray() || requirement.path("trainingBindings").size() > 30)
-                throw invalid();
-            var ids = new HashSet<String>();
-            for (JsonNode eid : requirement.path("trainingEventIds"))
-                if (!eid.isTextual() || !ids.add(eid.asText())) throw invalid();
-            boolean support = false, gap = false;
-            var boundIds = new HashSet<String>();
-            var bindings = new HashSet<String>();
-            for (JsonNode binding : requirement.path("trainingBindings")) {
-                keys(binding, "eventId", "findingId");
-                String eid = binding.path("eventId").asText(), fid = binding.path("findingId").asText();
-                if (!ids.contains(eid) || !bindings.add(eid + "|" + fid)) throw invalid();
-                JsonNode match = null;
-                for (JsonNode event : input.path("trainingEvents"))
-                    if (event.path("id").asText().equals(eid)) for (JsonNode finding : event.path("findings"))
-                        if (finding.path("id").asText().equals(fid)) match = finding;
-                if (match == null || match.path("status").asText().equals("DISPUTED")) throw invalid();
-                boundIds.add(eid);
-                support |= match.path("status").asText().equals("SUPPORTED");
-                gap |= match.path("status").asText().equals("GAP");
-            }
-            if (!ids.equals(boundIds) || training.equals("SUPPORTED") && (!support || gap) || training.equals("GAP") && !gap || training.equals("DISPUTED") || training.equals("UNVERIFIED") && (support || gap))
-                throw invalid();
-        }
-        return out;
-    }
-
     ObjectNode story(ObjectNode raw, ObjectNode input) {
         keys(raw, "fields", "expressionDraft", "pendingFacts");
         strings(raw.path("pendingFacts"));
@@ -272,28 +203,9 @@ public class TrainingOutputValidator {
         return out;
     }
 
-    ObjectNode design(ObjectNode raw, ObjectNode input) {
-        keys(raw, "strengths", "gaps", "uncertain", "tradeoffs", "openIssues", "evidenceRefs");
-        for (String key : List.of("strengths", "gaps", "uncertain", "tradeoffs", "openIssues")) strings(raw.path(key));
-        var evidence = refs(raw.path("evidenceRefs"), input, null, rules(input));
-        for (JsonNode reference : evidence) {
-            boolean artifact = false;
-            for (JsonNode snapshot : input.path("snapshots"))
-                if (snapshot.path("id").asText().equals(reference.path("snapshotId").asText()))
-                    artifact = snapshot.path("purpose").asText().equals("ARTIFACT");
-            if (!artifact) throw invalid();
-        }
-        if ((!raw.path("strengths").isEmpty() || !raw.path("gaps").isEmpty() || !raw.path("tradeoffs").isEmpty()) && evidence.isEmpty())
-            throw invalid();
-        var out = raw.deepCopy();
-        out.set("evidenceRefs", evidence);
-        return out;
-    }
-
     public ObjectNode validate(ModelTask task, ObjectNode input, ObjectNode raw) {
         return switch (task) {
             case PRACTICE_EVALUATOR -> evaluation(raw, input, input.path("answerSnapshotId").asText());
-            case PRACTICE_COMPARE -> comparison(raw, input);
             case PRACTICE_PAIR_EVALUATOR -> {
                 keys(raw, "leftEvaluation", "rightEvaluation", "comparison");
                 var out = json.createObjectNode();
@@ -307,9 +219,7 @@ public class TrainingOutputValidator {
                 out.set("comparison", comparison(raw.path("comparison"), both));
                 yield out;
             }
-            case JD_DIAGNOSTIC -> diagnostic(raw, input);
             case STORY_DRAFTER -> story(raw, input);
-            case DESIGN_STAGE_EVALUATOR -> design(raw, input);
             case REVIEW_GAP_QUESTION -> ReviewGapOutputValidator.validate(raw, input);
             case PROJECT_GAP_QUESTION -> ProjectGapOutputValidator.validate(raw, input);
         };

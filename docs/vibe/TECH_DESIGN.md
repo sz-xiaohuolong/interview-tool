@@ -1,6 +1,6 @@
 # 当前技术架构与接口约定
 
-2026-10-21更新。应用使用一个Maven后端、一个Vue应用和一份默认Vite配置。v1/v2/v3/v4/v5用于需求与验证文档的迭代归档，不用于内部包、类、文件或运行实现分区。只有用户明确要求灰度或并行版本时才引入相应架构。产品范围见各Release的SPEC，实际结果见对应VERIFICATION。
+2026-12-27更新。应用使用一个Maven后端、一个Vue应用和一份默认Vite配置。v1/v2/v3/v4/v5/v6用于需求与验证文档的迭代归档，不用于内部包、类、文件或运行实现分区。只有用户明确要求灰度或并行版本时才引入相应架构。产品范围见各Release的SPEC，实际结果见对应VERIFICATION。
 
 ## 1. 统一职责与目录
 
@@ -19,10 +19,12 @@
 
 | 主要实现 | 职责 |
 |---|---|
-| `InterviewController` / `InterviewService` / `InterviewFlowPolicy` | 快速练习与综合面试共用准备、回答、幂等和查证复盘；业务流程策略区分自动首问与四阶段确认开考 |
-| `AgentPracticePlanner` | 在原面试Service内安排Agent考点，依据实际展示记录选题、预检复习池及生成覆盖回顾，不继承跨场经历或诊断 |
-| `FocusedInterviewController` / `FocusedInterviewService` | 项目深挖、简历单题、关联训练及原格式场次的兼容读写；共用现有项目矩阵和语音组件 |
-| `ReviewService`、`PracticeService`、`JdService`、`StoryService`、`DesignPracticeService` | 复习、单题、JD、故事、设计训练各自业务；不是不同应用版本 |
+| `InterviewController` / `InterviewService` / `InterviewFlowPolicy` | 全站唯一面试执行引擎：统一承载 `QUICK`（快速练习）、`COMPREHENSIVE`（综合面试）、`PROJECT`（项目深挖专项，题量 3/5/8，含源码探索与 7 维矩阵）、`SINGLE`（简历押题单题模拟，同步开考）的准备、回答、幂等和查证复盘 |
+| `AgentPracticePlanner` | 在原面试Service内安排Agent考点，依据实际展示记录选题、预检复习池及生成覆盖回顾，不继承跨场经历或诊断；对 `PROJECT` / `SINGLE` 跳过考点规划 |
+| `FocusedInterviewController` / `FocusedInterviewService` | 收口为旧历史只读/逻辑删除兼容（`GET /api/sessions`、`GET /api/sessions/{id}`、`GET /api/sessions/{id}/report`、`DELETE /api/sessions/{id}`）及简历押题（`POST/GET /api/predictions`）；已移除新建、作答、重试、结束与生成报告写接口 |
+| `ReviewService`、`PracticeService`、`StoryService` | 错题复习、原题重练（支持 `sourceSessionKind: 'V3'`）与项目经历业务；原能力看板、岗位诊断、系统设计及关联训练代码已下线（数据库表与 `001-training.sql` 保留不变，零迁移） |
+| `GapPracticeSupport`、`ReviewGapService`、`ProjectGapService` | `GapPracticeSupport` 抽取复盘缺口补练与项目证据缺口补练共用的来源校验、Mock 模式核对、查询与摘要视图 |
+| `CompositeJobSourceGateway`、`CdpJobSourceGateway`、`CodefatherJobSourceGateway` / `CodefatherRecruitmentClient` | 岗位搜索多来源网关（已冻结范围）：按来源分派至本机 Chrome CDP 三站（含多关键词轮转聚合）或编程导航公开接口适配器 |
 | `OperationService` / `ModelTaskRunner` | 训练操作的幂等、修订号、执行代次、失败恢复与固定模型任务 |
 | `OpenAiJsonClient` | 业务模型任务唯一OpenAI结构化请求传输，复用已接入Spring AI 1.1.8；请求限时、无隐式重试、响应大小限制及安全错误处理 |
 | `InterviewModelClient`、`FocusedInterviewModelClient`、`TrainingModelClient` | 各业务的提示词、模型参数和输出协议适配；共用上述网络实现，不另建HTTP模型客户端 |
@@ -38,13 +40,15 @@
 
 前端只有 `src/App.vue` 和 `src/main.ts`。`pages/` 按 `home`、`history`、`interview`、`training`、`material` 组织；`components/` 按 `common`、`layout`、`interview`、`training`、`material`、`model` 组织，测试与对应页面、组件同目录。跨业务页面继续复用资料选择、项目矩阵和语音组件，不创建第二套实现。业务客户端在 `api/`，结构定义在 `models/`，业务路由注册在 `routing/`。`api.ts` 统一处理同源请求、JSON、上传、204、状态和恢复字段；`api/training.ts` 仅增加业务路径及幂等写入，`api/interviews.ts` 绑定快速与综合动作。所有路由由同一router注册，原URL与别名不变；API边界检查随目录更新，并断言页面和组件均被实际加载。
 
-## 2. 项目与单题面试
+## 2. 项目深挖、单题模拟与旧场次只读边界
 
-`FocusedInterviewService` 维护已有三种场次模式和原JSON契约，支持项目资料快照、简历押题后单题模拟、原快速场次及关联训练。创建先保存CREATED和待规划动作，规划成功后进入IN_PROGRESS；回答先持久化，再按题单和追问约束继续；完成进入COMPLETED并生成报告。
+2026-12-27 已完成核心面试链路单引擎收敛：`QUICK`、`COMPREHENSIVE`、`PROJECT`（项目深挖专项，题量 3/5/8，自动开考，支持 GitHub 仓库源码探索与 7 维项目证据矩阵）及 `SINGLE`（简历押题单题模拟，读取 `POST /api/predictions` 生成的押题记录，校验模型模式一致，固定 1 题同步开考）全部由 `InterviewService`（`/api/interviews`）统一承载。
 
-模型失败时保存FAILED或INTERRUPTED，回答和请求ID保留，显式重试读取原快照。启动恢复不会自动重新付费调用。所选资料、项目矩阵、原答和报告继续沿用已确认规则，旧历史不重算。
+`FocusedInterviewController` / `FocusedInterviewService` 已只读收口，移除 `POST /api/sessions` 及旧作答、重试、结束、生成报告写接口，仅保留：
+- 旧历史只读与删除：`GET /api/sessions`、`GET /api/sessions/{id}`、`GET /api/sessions/{id}/report`、`DELETE /api/sessions/{id}`（逻辑删除，保留来源快照不破坏已整理复习项与原题重练）；
+- 简历押题生成与查询：`POST /api/predictions`、`GET /api/predictions`。
 
-关联训练逻辑使用 `ObjectProvider<TrainingLinkService>` 按需要取得来源服务。`service/training/TrainingLinkService` 原子预留场次与来源关系，再经 `FocusedInterviewService.startLinkedSession` 复用同一规划逻辑；公开视图和模型模式通过明确方法取得，不直接访问服务内部字段。重放读取与返回字段保持原行为。已删除通过BeanDefinition替换子类的增量接线和重复Service类。
+已删除 `TrainingLinkController` / `TrainingLinkService` 及前端 `FocusedInterviewSession.vue`（`/sessions/:id` 重定向至 `/reports/:id`）。模型失败时在新引擎内保存 `FAILED` 或 `INTERRUPTED`，显式重试读取原快照，启动恢复不自动发起付费调用。旧历史记录与报告不重算。
 
 ## 3. 数据与资源
 
@@ -80,10 +84,12 @@ API只监听回环地址，经前端同源代理访问。写请求继续受Origi
 
 | 业务 | 当前入口 | 兼容入口与边界 |
 |---|---|---|
-| 综合准备、列表、详情、动作与删除 | `/api/interviews`、`/api/interviews/status` | `/api/v3/sessions`、`/api/v3/status`直接映射同一Controller和Service，不重复创建、不回退旧面试接口 |
+| 综合准备、列表、详情、动作与删除 | `/api/interviews`、`/api/interviews/status` | `/api/v3/sessions`、`/api/v3/status`直接映射同一Controller和Service；统一承载 `QUICK`、`COMPREHENSIVE`、`PROJECT`、`SINGLE` 四类场次，不回退旧面试接口 |
 | Agent复习池预检 | `POST /api/interviews/agent-practice-options` | 同一InterviewController／Service按REVIEW计算，只返回数量与开始条件，不创建场次或调用模型 |
-| 专项训练、单题案例、JD、故事、设计训练及操作恢复 | `/api/training` | `/api/v2`直接映射相同业务控制器，维持状态、幂等与恢复协议 |
-| 项目/单题及原格式场次 | `/api/sessions` | 原请求和报告路径保留，由FocusedInterviewController处理，不按ID猜测综合来源 |
+| 专项训练、原题重练、项目经历及操作恢复 | `/api/training` | `/api/v2`直接映射相同业务控制器；`/practice-cases` 支持 `sourceSessionKind: 'V3'`，`/available-materials` 迁至 `TrainingStatusController`；已移除能力看板、岗位诊断、系统设计、复习动作/历史及练习 `reveal` / `recent-attempts` / `evaluation-groups` / `COMPARE` 模式 |
+| 旧历史只读与删除 | `/api/sessions` | 仅保留 `GET /api/sessions`、`GET /api/sessions/{id}`、`GET /api/sessions/{id}/report`、`DELETE /api/sessions/{id}`；已移除创建及作答/重试/结束/生成报告写接口 |
+| 简历押题 | `/api/predictions` | `POST` / `GET`，由 `FocusedInterviewController` 处理；单题模拟通过 `POST /api/interviews`（`sessionType: 'SINGLE'`）创建 |
+| 岗位搜索与收藏/来源JD | `/api/job-search` | 冻结范围：涵盖本机 Chrome CDP 三站及编程导航公开接口，与 `/api/job-applications` 独立 |
 | 共用资料、健康与模型配置 | `/api/materials`、`/api/health`、`/api/model-config` | 全站共用，不因历史编号停用 |
 
 综合和原场次删除仍为逻辑删除并返回204；故事删除沿用幂等和修订校验，返回200与JSON结果。列表摘要不等于完整场次，前端按真实返回的字段处理。历史记录身份包含来源与ID，相同ID不串接口。
@@ -104,6 +110,13 @@ API只监听回环地址，经前端同源代理访问。写请求继续受Origi
 
 `TRAINING_ENABLED` / `app.training.enabled` 表示所选资料库是否已准备好训练结构，不选择不同代码版本；旧 `V2_ENABLED` / `app.v2.enabled` 作为兼容配置。`TrainingSchemaPreflight` 在SqliteStore创建、WAL及恢复写入前只读校验结构；未准备、未知结构或校验和异常时拒绝不安全启动。维护命令为 `scripts/prepare-training.py`，必须显式提供数据、备份目录及维护确认。不会对个人库自动迁移。
 
+2026-12-27 瘦身更新：
+- 已下线 3 个原已隐藏训练模块（能力看板、岗位诊断、系统设计）的前后端代码（移除 `JdController/Service`、`DesignPracticeController/Service`、`TrainingLinkController/Service`、`Skills.vue`、`JdDiagnostics.vue`、`DesignPractice.vue`、`LinkedConfigure.vue` 及对应提示词/目录资源）；数据库表与 `001-training.sql` 逐字保留不变（零迁移、校验和不变）。
+- 项目经历共用的 `/api/training/available-materials`（兼容别名 `/api/v2/available-materials`）迁至 `TrainingStatusController`。
+- 清理无界面复习动作状态机（`/review-items/{id}/actions`、`/history`）和未使用练习接口（`reveal`、`recent-attempts`、`evaluation-groups`、`COMPARE` 模式）。
+- 抽取 `GapPracticeSupport` 合并 `ReviewGapService` 与 `ProjectGapService` 的来源校验、Mock 模式核对、查询与摘要视图。
+- `PracticeService`（`POST /api/training/practice-cases`）支持 `sourceSessionKind: 'V3'`，可直接从新引擎 `/api/interviews` 已答主问题或追问创建或复用原题案例（`contextOrigin: 'INTERVIEW_QUESTION'`）；新引擎复盘页每个已答问题均提供「原题重练」按钮（`[data-practice-original]`），无需依赖旧引擎。
+
 App查询训练可用性决定导航和报告工具是否显示，不选择另一套App；综合面试不依赖该探测成功。训练、语音、项目矩阵和原报告功能以原需求与对应验收记录为准。
 
 ## 7. 综合面试与入口边界
@@ -116,9 +129,9 @@ App查询训练可用性决定导航和报告工具是否显示，不选择另�
 
 知识检索仍仅以受控主题选择固定公开HTTPS来源，不传个人原文，限制DNS、响应大小、重定向和单请求10秒/并行整组11秒获取期限；缓存48小时并可显式刷新。来源ID与正文哈希、各阶段实际片段绑定；逐字引用不等于语义正确，缺少有效官方依据时降为待核实。
 
-当前前端入口为 `/interviews`、`/interviews/:id` 和 `/history/interviews/:id/replay`。旧 `/interview-v3` 及旧综合回放地址作为同一路由的alias保留；`/configure/quick` 进入快速配置，选择岗位与3/5/8道主问题后直接准备并开考；带trainingLinkId的关联训练仍走原业务配置。项目、简历、旧报告与回放继续可用。旧来源锚点可定位当前知识条目，本机草稿键保留历史格式。
+当前前端入口为 `/interviews`、`/interviews/:id` 和 `/history/interviews/:id/replay`。旧 `/interview-v3` 及旧综合回放地址作为同一路由的alias保留；`/configure/quick` 进入快速配置，选择岗位与3/5/8道主问题后直接准备并开考；项目深挖（`PROJECT`）与简历押题单题模拟（`SINGLE`）均创建并进入 `/interviews/:id`。前端已删除 `FocusedInterviewSession.vue`，`/sessions/:id` 重定向至 `/reports/:id`（仅查看历史只读报告）；`/history/:id/replay` 继续只读回放旧历史。旧来源锚点可定位当前知识条目，本机草稿键保留历史格式。
 
-共用首页和历史同时读取两种业务列表，按来源与ID处理继续、报告、回放和删除。现代列表新增sessionType与真实answerCount；首页统计合并成功读取的来源，缺失回答次数单列未知，列表失败明确提示统计不完整。
+共用首页和历史同时读取 `/api/sessions`（历史只读）与 `/api/interviews` 两种列表，按来源与ID处理继续、报告、回放和删除。现代列表包含 `sessionType` 与真实 `answerCount`；首页统计合并成功读取的来源，缺失回答次数单列未知，列表失败明确提示统计不完整。
 
 标准验证入口为 `./scripts/test.sh` 与 `bash scripts/e2e.sh`。接口客户端契约、API边界、History路由、新旧别名、幂等与模型异常使用运行测试验证；源码检查只补充命名和职责审查。当前原始验证及缺口见 [V4记录](releases/v4/VERIFICATION.md)，正式版本与真实模型质量结论不因重构改变。
 
@@ -161,7 +174,9 @@ ANALYZE 不接收源码；PLAN、相关 FOLLOWUP 和 REVIEW 复用本场证据�
 
 ## 11. 专项训练入口与错题工作台
 
-专项日常入口收敛为错题重练、项目经历；原复习和原题列表/详情地址共用 `TrainingWorkbench.vue`，内部复用现有复习详情、作答评估和对比。原能力看板、岗位诊断、系统设计保留代码、数据与历史路由。列表关联包含来源类型、场次、题号及Mock身份，防止同ID误合并。
+专项日常入口收敛为错题重练（`/review`、`/practice` 共用 `TrainingWorkbench.vue`）和项目经历（`/stories`）；内部复用现有复习详情、作答评估和对比。原已隐藏的能力看板（`/skills`）、岗位诊断（`/jd-diagnostics`、`/sprints/:id`）及系统设计（`/design-practice`）前后端代码已于 2026-12-27 下线，数据库表与 `001-training.sql` 保留不变（零迁移）；已清理无界面复习动作状态机（`/actions`、`/history`）和未使用练习接口（`reveal`、`recent-attempts`、`evaluation-groups`、`COMPARE` 模式）。前端已删除 6 个零引用组件（`EvidenceReturn.vue`、`AiInterviewerVideoTile.vue`、`CandidateVideoTile.vue`、`CandidateAvatar.vue`、`InterviewerAvatar.vue`、`PrismSegmented.vue`）。
+
+`PracticeService` 支持 `sourceSessionKind: 'V3'`，新引擎复盘页每个已答问题提供 `[data-practice-original]`「原题重练」按钮，直接复用或创建同题案例，不依赖旧面试引擎。列表关联包含来源类型、场次、题号及Mock身份，防止同ID误合并。
 
 新增复习项与案例DELETE接口，以requestId幂等、expectedVersion版本检查和运行中保护执行JSON逻辑删除；原报告与问答保留。已删除入口返回404，报告重新导入不复活旧项。完整契约见[V5设计第7节](releases/v5/TECH_DESIGN.md#7-错题重练工作台与删除2026-10-21)。
 
@@ -196,7 +211,11 @@ CSV 格式、可逆公式保护和重复规则见 [V6 技术设计第 4 节](rel
 
 ## 13. 岗位搜索、收藏与来源 JD（2026-10-24）
 
-`/job-search` 通过 `frontend/src/api/job-search.ts` 访问独立的 `/api/job-search`。`JobSearchController` → `JobSearchService`／`JobSearchLibraryService` → `JobSearchStore`，招聘读取由 `CdpJobSourceGateway`／`CdpBrowser` 承担；它们均位于当前 `backend/`，没有新增版本工程或第二个 App。与 `/api/job-applications` 的手工投递管理分开。
+`/job-search` 通过 `frontend/src/api/job-search.ts` 访问独立的 `/api/job-search`。**2026-12-27 状态：范围已冻结，不再新增招聘来源。** `JobSearchController` → `JobSearchService`／`JobSearchLibraryService` → `JobSearchStore`，招聘读取由 `CompositeJobSourceGateway` 按来源分派：
+- BOSS 直聘、猎聘、智联招聘：走 `CdpJobSourceGateway`／`CdpBrowser`（复用本机 Chrome CDP 登录态，支持多关键词轮转聚合游标 `MultiKeywordCursor`）；
+- 编程导航（`CODEFATHER`）：走 `CodefatherJobSourceGateway`／`CodefatherRecruitmentClient`，将公司公告级招聘数据适配为 `JobSourceGateway` 单岗游标，优先编程岗分类（社招直接查全量，关键词无命中时回退全量），支持多关键词 OR 聚合与轮转交错及投递页受控抓取。
+
+上述组件均位于当前 `backend/`，没有新增版本工程或第二个 App，与 `/api/job-applications` 的手工投递管理分开。
 
 搜索任务仅存内存，按来源分批、失败、重试、停止和回收；每站每批最多20条、累计100条，按平台与真实职位身份去重。前端分别保存搜索／收藏选择，内部页签或详情 query 不重建模块；离开后停止任务，重进只恢复条件。完整 API、错误码、七城映射及字段口径见 [V6 技术契约第7节](releases/v6/TECH_DESIGN.md#7-岗位搜索技术契约2026-10-23)。
 

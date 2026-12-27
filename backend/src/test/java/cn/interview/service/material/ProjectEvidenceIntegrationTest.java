@@ -2,6 +2,7 @@ package cn.interview.service.material;
 
 import cn.interview.mapper.SqliteStore;
 import cn.interview.mapper.TrainingStore;
+import cn.interview.testsupport.LegacySessionFixtures;
 import cn.interview.testsupport.SyntheticTrainingData;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -37,14 +38,12 @@ class ProjectEvidenceIntegrationTest {
     JsonNode getJson(String path) throws Exception {
         return json.readTree(mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
-    JsonNode projectSession() throws Exception {
-        var p = postJson("/api/materials", Map.of("kind", "PROJECT", "name", "合成订单服务", "content", "我负责订单幂等接口，订单使用唯一键避免重复创建。"));
-        return postJson("/api/sessions", Map.of("mode", "PROJECT", "materialId", p.path("id").asText(), "durationMinutes", 5));
-    }
     JsonNode completed() throws Exception {
-        var s = projectSession();
-        postJson("/api/sessions/" + s.path("id").asText() + "/answers", Map.of("content", "我负责订单幂等接口，使用订单号唯一索引；重复请求查询已创建的订单返回。", "requestId", "answer", "expectedMessageId", s.path("messages").get(0).path("id").asText()));
-        return postJson("/api/sessions/" + s.path("id").asText() + "/finish", Map.of());
+        var p = postJson("/api/materials", Map.of("kind", "PROJECT", "name", "合成订单服务", "content", "我负责订单幂等接口，订单使用唯一键避免重复创建。"));
+        return LegacySessionFixtures.saveCompletedProject(store, json, p.path("id").asText(), "合成订单服务",
+            "我负责订单幂等接口，订单使用唯一键避免重复创建。",
+            "请结合你的订单服务说明幂等实现与个人职责？",
+            "我负责订单幂等接口，使用订单号唯一索引；重复请求查询已创建的订单返回。", true);
     }
 
     @Test void newProjectKeepsOneProjectSnapshotAndProducesSevenEvidenceItems() throws Exception {
@@ -62,8 +61,9 @@ class ProjectEvidenceIntegrationTest {
     }
 
     @Test void unansweredProjectItemsAreUncoveredWithoutInventingAbilityJudgment() throws Exception {
-        var s = projectSession();
-        postJson("/api/sessions/" + s.path("id").asText() + "/finish", Map.of());
+        var p = postJson("/api/materials", Map.of("kind", "PROJECT", "name", "合成订单服务", "content", "我负责订单幂等接口。"));
+        var s = LegacySessionFixtures.saveUnansweredProject(store, json, p.path("id").asText(), "合成订单服务",
+            "我负责订单幂等接口。", "请说明订单幂等设计？");
         var items = getJson("/api/sessions/" + s.path("id").asText() + "/report").path("matrix").path("items");
         assertThat(items).hasSize(7);
         for (var item : items) {

@@ -7,11 +7,13 @@ import cn.interview.domain.interview.InterviewProgress;
 import cn.interview.entity.Material;
 import cn.interview.exception.ApiException;
 import cn.interview.mapper.InterviewSessionStore;
+import cn.interview.mapper.SqliteStore;
 import cn.interview.service.knowledge.KnowledgeService;
 import cn.interview.service.material.MaterialService;
 import cn.interview.service.material.ProjectEvidenceService;
 import cn.interview.service.material.ProjectEvidenceSource;
 import cn.interview.service.model.ModelConfigurationService;
+import cn.interview.validation.FocusedInterviewOutputValidator;
 import cn.interview.validation.InterviewOutputValidator;
 import cn.interview.service.source.CodeExplorationService;
 
@@ -47,6 +49,8 @@ public class InterviewService implements ProjectEvidenceSource {
   void modelSettings(cn.interview.service.model.ModelConfigurationService settings) { this.modelSettings = settings; }
   private CodeExplorationService source;
   @Autowired void source(CodeExplorationService service){this.source=service;}
+  private SqliteStore sqlite;
+  @Autowired void sqlite(SqliteStore store){this.sqlite=store;}
   private final long fastDeadline;
   private final Clock clock;
   private final InterviewProgress progress;
@@ -351,8 +355,11 @@ public class InterviewService implements ProjectEvidenceSource {
         .put("truncated", jdSnapshot.truncated());
     input.put("sessionType", InterviewFlowPolicy.forSession(s).name());
     if(s.path("strategyVersion").asInt()==1)input.put("strategyVersion",1);
+    var policy = InterviewFlowPolicy.forSession(s);
     if (InterviewProgress.enabled(s)) configureExperience(s, b, input);
-    else if(InterviewFlowPolicy.forSession(s)==InterviewFlowPolicy.QUICK) {
+    else if (policy == InterviewFlowPolicy.PROJECT) configureProject(s, b, input);
+    else if (policy == InterviewFlowPolicy.SINGLE) configureSingle(s, b, input);
+    else if (policy == InterviewFlowPolicy.QUICK) {
       int count=b.path("plannedQuestionCount").asInt(5);
       s.put("plannedQuestionCount",count).put("interviewMode","TRAINING");
       input.put("plannedQuestionCount",count).put("totalQuestions",count);
@@ -360,6 +367,74 @@ public class InterviewService implements ProjectEvidenceSource {
     agentPractice.configure(s, b, input);
     input.put("snapshotHash", hash(input.toString()));
     s.set("input", input);
+  }
+
+  private boolean hasProjectEvidence(JsonNode s) {
+    return InterviewProgress.enabled(s) || InterviewFlowPolicy.forSession(s) == InterviewFlowPolicy.PROJECT;
+  }
+
+  private void configureProject(ObjectNode s, JsonNode b, ObjectNode input) {
+    String projectId = text(b, "projectId", 100, false), brief = text(b, "projectBrief", 6000, false);
+    if(s.path("sourceCode").isObject()&&!s.path("projectId").asText().equals(projectId))throw ApiException.conflict("本场已保存仓库快照；更换主项目请新建面试");
+    var project = snapshot(projectId, "PROJECT");
+    if(!projectId.isBlank()&&!s.has("sourceCode")){
+      var binding=materials.list("PROJECT").stream().filter(m->m.id().equals(projectId)).findFirst().orElseThrow().repository();
+      var association=CodeExplorationService.association(binding);if(association!=null)s.set("sourceCode",association);
+    }
+    String content = projectId.isBlank() ? brief : project.text() + (brief.isBlank() ? "" : "\n本场补充：" + brief);
+    if (content.isBlank()) throw ApiException.bad("项目深挖需要提供有效项目资料或项目简介");
+    var main = json.createObjectNode().put("id", projectId.isBlank() ? "brief:" + s.path("id").asText() : projectId)
+        .put("name", projectId.isBlank() ? "本场主项目" : project.name())
+        .put("brief", content.substring(0, Math.min(content.length(), 6000)))
+        .put("hypothetical", false);
+    int count = b.path("plannedQuestionCount").asInt(5);
+    s.put("interviewMode", "TRAINING").put("projectId", projectId).put("projectBrief", brief).put("plannedQuestionCount", count);
+    s.set("mainProject", main);
+    s.put("contextTruncated", s.path("contextTruncated").asBoolean() || project.truncated());
+    input.put("experienceVersion", 1).put("project", content).put("plannedQuestionCount", count).put("totalQuestions", count);
+    input.set("mainProject", main.deepCopy());
+    var snapshot = ((ObjectNode) input.path("materialSnapshots")).putObject("project");
+    snapshot.put("id", projectId).put("name", main.path("name").asText()).put("sha256", hash(content))
+        .put("updatedAt", project.updatedAt()).put("truncated", project.truncated());
+  }
+
+  private void configureSingle(ObjectNode s, JsonNode b, ObjectNode input) {
+    if (sqlite == null) throw ApiException.bad("当前运行环境不支持押题记录读取");
+    String predictionId = text(b, "predictionId", 100, true), questionId = text(b, "questionId", 100, true);
+    var prediction = sqlite.prediction(predictionId);
+    if (prediction.path("mock").asBoolean() != s.path("mock").asBoolean())
+      throw ApiException.bad("该押题结果与当前模型模式不同，请重新生成押题后练习");
+    ObjectNode selected = null;
+    for (JsonNode q : prediction.path("questions"))
+      if (q.path("id").asText().equals(questionId)) selected = (ObjectNode) q;
+    if (selected == null) throw ApiException.bad("所选问题不属于该押题列表");
+    FocusedInterviewOutputValidator.question(selected, "question");
+    String role = prediction.path("role").asText(s.path("role").asText());
+    String context = prediction.path("context").asText("");
+    s.put("role", role).put("predictionId", predictionId).put("predictionQuestionId", questionId)
+        .put("plannedQuestionCount", 1).put("interviewMode", "TRAINING")
+        .put("contextTruncated", prediction.path("contextTruncated").asBoolean());
+    input.put("role", role).put("resume", context).put("plannedQuestionCount", 1).put("totalQuestions", 1);
+    var summary = s.putObject("summary");
+    summary.putArray("technicalStack").add(role);
+    summary.putArray("responsibilities");
+    summary.putArray("clarifications");
+    summary.putArray("focus").add(selected.path("knowledgePoint").asText("简历押题单题深挖"));
+    var q = json.createObjectNode()
+        .put("id", UUID.randomUUID().toString())
+        .put("question", selected.path("question").asText())
+        .put("topic", selected.path("knowledgePoint").asText("简历押题"))
+        .put("evidence", selected.path("evidence").asText("简历押题"))
+        .put("personalized", true)
+        .put("resumeBased", true);
+    q.putArray("sourceIds");
+    var backups = q.putArray("backups");
+    for (JsonNode followUp : selected.path("followUps")) {
+      if (followUp.isTextual() && !followUp.asText().isBlank() && backups.size() < 3)
+        backups.addObject().put("question", followUp.asText().strip()).putArray("sourceIds");
+    }
+    if (backups.isEmpty()) backups.addObject().put("question", "能结合具体实现说明一个异常边界或验证方式吗？").putArray("sourceIds");
+    s.putArray("questions").add(q);
   }
 
   private void configureExperience(ObjectNode s, JsonNode b, ObjectNode input) {
@@ -490,10 +565,10 @@ public class InterviewService implements ProjectEvidenceSource {
             .put("mock", health().get("provider").equals("mock"));
     configure(s, body);
     s.put("status", "QUEUED").put("phase", "已进入准备队列").put("pendingStage", "PREPARE");
-    s.putObject("summary");
+    if (!s.has("summary")) s.putObject("summary");
     s.putArray("messages");
     s.putArray("sources");
-    s.putArray("questions");
+    if (!s.has("questions")) s.putArray("questions");
     s.putArray("warnings");
     s.putObject("requests");
     s.putObject("usage").put("calls", 0).put("declaredOutputLimit", 0).put("cost", "未知");
@@ -501,6 +576,12 @@ public class InterviewService implements ProjectEvidenceSource {
     s.putArray("backupsUsed");
     s.putArray("diagnostics");
     s.put("questionIndex", 0).put("followUpCount", 0);
+    if (flow == InterviewFlowPolicy.SINGLE) {
+      s.put("pendingStage", "");
+      begin(s);
+      save(s);
+      return publicView(s);
+    }
     save(s);
     enqueuePrepare(s, false);
     return publicView(s);
@@ -620,7 +701,7 @@ public class InterviewService implements ProjectEvidenceSource {
               rawPlan,
               sources,
               input.path("resume").asText(),
-              input.path("jd").asText() + (InterviewProgress.enabled(s) ? "\n" + input.path("project").asText() : ""),
+              input.path("jd").asText() + (hasProjectEvidence(s) ? "\n" + input.path("project").asText() : ""),
               input.path("totalQuestions").asInt());
       if (InterviewProgress.enabled(s)) plan = validator.stageQuestions(rawPlan, plan, input);
       else if(InterviewFlowPolicy.forSession(s).autoStart() && plan.size()!=input.path("totalQuestions").asInt())
@@ -696,8 +777,13 @@ public class InterviewService implements ProjectEvidenceSource {
   private ObjectNode quickAnalysis(ObjectNode input) {
     var result=json.createObjectNode();var summary=result.putObject("summary");
     summary.putArray("technicalStack").add(input.path("role").asText());
-    summary.putArray("responsibilities");summary.putArray("clarifications");
-    summary.putArray("focus").add("岗位知识与工程场景，根据本场回答调整追问");
+    var responsibilities = summary.putArray("responsibilities");
+    if (!input.path("project").asText().isBlank()) {
+      String proj = input.path("project").asText();
+      responsibilities.add(proj.substring(0, Math.min(proj.length(), 240)));
+    }
+    summary.putArray("clarifications");
+    summary.putArray("focus").add(input.path("sessionType").asText().equals("PROJECT") ? "围绕主项目的业务背景、个人职责、核心链路、技术选型、故障恢复与权衡深入追问" : "岗位知识与工程场景，根据本场回答调整追问");
     var topics=result.putArray("topics");
     String role=input.path("role").asText().toLowerCase(java.util.Locale.ROOT);
     if(AgentPracticePlanner.isAgentRole(role)) {
@@ -1036,6 +1122,9 @@ public class InterviewService implements ProjectEvidenceSource {
             if (q.path("stage").asText().equals(s.path("stage").asText())) remaining.add(q.path("question").asText());
           }
         }
+      } else if (InterviewFlowPolicy.forSession(s) == InterviewFlowPolicy.PROJECT) {
+        input.put("experienceVersion", 1);
+        input.set("mainProject", s.path("mainProject"));
       }
       input.put(
           "answer", s.path("messages").get(s.path("messages").size() - 1).path("content").asText());
@@ -1047,7 +1136,7 @@ public class InterviewService implements ProjectEvidenceSource {
                   + input.path("answer").asText(),
               3);
       input.set("sources", sources);
-      if(s.path("sourceCode").isObject()&&Set.of("PROJECT","TECHNICAL").contains(s.path("stage").asText()))input.set("sourceCode",s.path("sourceCode").deepCopy());
+      if(s.path("sourceCode").isObject()&&(InterviewFlowPolicy.forSession(s)==InterviewFlowPolicy.PROJECT||Set.of("PROJECT","TECHNICAL").contains(s.path("stage").asText())))input.set("sourceCode",s.path("sourceCode").deepCopy());
       var rawDecision=invoke(id,generation,"FOLLOWUP",input,Math.max(1,(int)(fastDeadline/1000)-1));
       var decision=validator.followup(rawDecision,sources,input.path("answer").asText(),s.path("strategyVersion").asInt()==1);
       CodeExplorationService.validateQuestionPresentation(rawDecision,s.path("sourceCode"));
@@ -1194,7 +1283,7 @@ public class InterviewService implements ProjectEvidenceSource {
       for (String k : List.of("role", "level", "summary", "messages")) input.set(k, s.path(k));
       input.put("sessionType",InterviewFlowPolicy.forSession(s).name());
       if(s.path("strategyVersion").asInt()==1)input.set("diagnostics",s.path("diagnostics").deepCopy());
-      if (InterviewProgress.enabled(s)) { input.put("experienceVersion", 1); input.set("mainProject", s.path("mainProject")); }
+      if (hasProjectEvidence(s)) { input.put("experienceVersion", 1); input.set("mainProject", s.path("mainProject")); }
       if (s.path("reviewVersion").asInt() == 2) input.put("reviewVersion", 2);
       if (s.path("assessmentVersion").asInt() == 1) input.put("assessmentVersion", 1);
       input.set("sources", selected);
@@ -1225,11 +1314,11 @@ public class InterviewService implements ProjectEvidenceSource {
         report.putObject("overview").put("answeredCount", mainCount + followCount).put("mainQuestionCount", mainCount)
             .put("followUpCount", followCount).put("endReason", s.path("endReason").asText("SYSTEM_INTERRUPTED"));
       }
-      if (InterviewProgress.enabled(s)) {
+      if (hasProjectEvidence(s)) {
         var matrix = answered ? evidence.normalize(rawReport.path("matrix"), s.path("messages"), s.path("mainProject"))
             : evidence.uncovered(s.path("mainProject"));
         if (matrix != null) report.set("matrix", matrix);
-        report.set("stages", progress.stages(s));
+        if (InterviewProgress.enabled(s)) report.set("stages", progress.stages(s));
       }
       synchronized (this) {
         s = store.get(id);

@@ -187,3 +187,30 @@ it('复盘区分场内题号与原题素材并安全打开参考链接', async (
   expect(seed.get('a').attributes('href')).toBe('https://javabetter.cn/ai/video/rag-hybrid-search.html')
   expect(wrapper.get('[data-topic-point="p2"]').text()).toContain('动态出题')
 })
+
+it('原题重练按钮调用 practice-cases 并携带 sourceSessionKind V3 后跳转练习页', async () => {
+  const router = await show()
+  const writes: { url: string; body: Record<string, unknown> }[] = []
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (url === '/api/training/practice-cases' && options?.method === 'POST') {
+      writes.push({ url, body: JSON.parse(String(options.body)) })
+      return new Response(JSON.stringify({ id: 'case-v3-1' }))
+    }
+    return new Response(JSON.stringify({ items: [] }))
+  })
+  await wrapper.get('[data-question-group] summary').trigger('click')
+  await wrapper.get('[data-practice-original="m1"]').trigger('click'); await flushPromises()
+  expect(writes).toHaveLength(1)
+  expect(writes[0]!.url).toBe('/api/training/practice-cases')
+  expect(writes[0]!.body).toMatchObject({
+    sourceKind: 'SESSION', sourceSessionKind: 'V3', sourceId: 'report-test', messageId: 'm1',
+  })
+  expect(writes[0]!.body.requestId).toBeTruthy()
+  expect(router.currentRoute.value.path).toBe('/practice/case-v3-1')
+})
+
+it.each(['PROJECT', 'SINGLE'])('%s 复盘不渲染四阶段完成情况', async (sessionType) => {
+  const value: any = fixture(); value.sessionType = sessionType
+  await show(value)
+  expect(wrapper.find('[aria-label="本场四阶段完成情况"]').exists()).toBe(false)
+})

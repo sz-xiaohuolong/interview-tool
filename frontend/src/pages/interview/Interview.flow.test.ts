@@ -594,3 +594,59 @@ it('源码完全失败时不自动降级，点击后只调用本场综合接口'
   expect(writes).toEqual(['/api/interviews/interview-test/continue-without-source'])
   expect(wrapper.text()).toContain('仅使用项目资料')
 })
+
+it('综合面试配置页自动预选 query 传入的 resumeId 与 projectId', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/materials') return new Response(JSON.stringify([
+      { id: 'r1', name: '后端简历', kind: 'RESUME', documents: [] },
+      { id: 'p1', name: '订单项目', kind: 'PROJECT', documents: [] },
+    ]))
+    if (url === '/api/interviews/status') return new Response(JSON.stringify({ enabled: true, configured: true, provider: 'mock' }))
+    return new Response('[]')
+  })
+  const { wrapper } = await show(Configure, '/interviews?resumeId=r1&projectId=p1&role=Java+%E5%90%8E%E7%AB%AF%E5%B7%A5%E7%A8%8B%E5%B8%88&level=SENIOR')
+  expect((wrapper.get('#interview-resume').element as HTMLSelectElement).value).toBe('r1')
+  expect((wrapper.get('#interview-project').element as HTMLSelectElement).value).toBe('p1')
+  expect((wrapper.get('#interview-role').element as HTMLSelectElement).value).toBe('Java 后端工程师')
+  expect((wrapper.get('#interview-level').element as HTMLSelectElement).value).toBe('SENIOR')
+})
+
+it('PROJECT 与 SINGLE 自动开考会话不显示四阶段或摘要编辑，PROJECT 支持复盘 7 维矩阵', async () => {
+  const projectSession = session({
+    sessionType: 'PROJECT',
+    status: 'REPORT_READY',
+    plannedQuestionCount: 5,
+    sourceCode: { repository: 'acme/orders', status: 'READY' },
+    report: {
+      summary: '项目深挖复盘',
+      findings: [],
+      matrix: {
+        version: 1,
+        project: { id: 'p1', name: '订单系统' },
+        items: [{ checkpointId: 'FAILURE', title: '异常与故障处理', status: 'PARTIAL', reason: '待补强', evidence: [{ questionMessageId: 'q1', answerMessageId: 'a1', questionQuote: '故障怎么处理？', answerQuote: '队列重试。' }] }],
+      },
+    },
+  })
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/project-evidence/')) return new Response(JSON.stringify({ items: [] }))
+    return new Response(JSON.stringify(projectSession))
+  })
+  const proj = await show(Session, '/interviews/interview-test')
+  expect(proj.wrapper.text()).toContain('项目深挖')
+  expect(proj.wrapper.find('[aria-label="面试四阶段"], [data-interview-clock], [data-action="confirm"], .interview-summary').exists()).toBe(false)
+  expect(proj.wrapper.get('[data-checkpoint="FAILURE"]').text()).toContain('队列重试。')
+  proj.wrapper.unmount(); wrappers.splice(wrappers.indexOf(proj.wrapper), 1)
+
+  const singleSession = session({
+    sessionType: 'SINGLE',
+    status: 'IN_PROGRESS',
+    plannedQuestionCount: 1,
+    messages: [{ id: 'q1', role: 'ASSISTANT', questionId: 'q1', content: '请讲解支付回调幂等方案。' }],
+    allowedActions: ['answers', 'finish'],
+  })
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(singleSession)))
+  const single = await show(Session, '/interviews/interview-test')
+  expect(single.wrapper.text()).toContain('押题单题')
+  expect(single.wrapper.text()).toContain('单题深度追问')
+  expect(single.wrapper.find('[aria-label="面试四阶段"], [data-interview-clock], [data-action="confirm"], .interview-summary').exists()).toBe(false)
+})

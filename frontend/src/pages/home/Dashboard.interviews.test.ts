@@ -98,3 +98,12 @@ it('存在真实待面试安排时展示公司、岗位与真实面试时间', a
   expect(wrapper!.get('.going').text()).toContain('距离面试还有')
   expect(wrapper!.find('a[href="/job-applications"]').exists()).toBe(true)
 })
+
+it('首页最近记录正确显示项目深挖与押题单题标签', async () => {
+  await show([], [
+    { ...current, id: 'proj-1', sessionType: 'PROJECT', role: '订单项目深挖', createdAt: '2026-10-19T03:00:00Z' },
+    { ...current, id: 'single-1', sessionType: 'SINGLE', role: '幂等单题模拟', createdAt: '2026-10-19T02:00:00Z' },
+  ])
+  expect(wrapper!.get('a[href="/interviews/proj-1"]').text()).toContain('项目深挖')
+  expect(wrapper!.get('a[href="/interviews/single-1"]').text()).toContain('押题单题')
+})

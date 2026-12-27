@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { training, writeTraining } from '../../api/training'
 import Notice from '../common/Notice.vue'
 import type { ReviewItem } from '../../models/training'
 const props = defineProps<{ sessionId: string }>()
 const busy = ref(false), error = ref(''), items = ref<ReviewItem[]>([])
-const links = ref<{ id: string; sourceKind: string; sourceId: string; sprintId?: string; actionId?: string }[]>([])
-onMounted(async () => { try { links.value = await training(`/training-links?sessionId=${encodeURIComponent(props.sessionId)}`) } catch { /* 普通 原有功能 报告仍照常显示。 */ } })
 async function collect() {
   busy.value = true; error.value = ''
   try {
@@ -24,7 +22,6 @@ async function collect() {
     </div>
     <div class="context-tools-actions">
       <button class="btn btn-primary" :disabled="busy" @click="collect">{{ busy ? '正在整理…' : '整理为复习项' }}</button>
-      <RouterLink v-for="link in links" :key="link.id" :to="link.sourceKind === 'REVIEW' ? { path: `/review/${link.sourceId}`, query: { trainingLinkId: link.id } } : link.sprintId ? { path: `/sprints/${link.sprintId}`, query: { trainingLinkId: link.id, actionId: link.actionId } } : `/jd-diagnostics/${link.sourceId}`" class="btn btn-primary">返回训练来源，核对本次报告证据</RouterLink>
     </div>
     <Notice :message="error" kind="error" />
     <div v-if="items.length" class="training-context-results">

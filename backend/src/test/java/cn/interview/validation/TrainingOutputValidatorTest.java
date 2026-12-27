@@ -33,14 +33,16 @@ class TrainingOutputValidatorTest {
     @Test void fixedIssueRequiresExistingNewQuoteAndMatchingCheckpoint(){
         var in=input("old");in.put("leftAnswer","old").put("rightAnswer","new").put("leftSnapshotId","left").put("rightSnapshotId","right");
         in.putArray("snapshots").addObject().put("id","left").put("text","old");in.withArray("snapshots").addObject().put("id","right").put("text","new");
-        in.putObject("leftEvaluation").putArray("checks").addObject().put("checkId","SCOPE").put("status","GAP");in.putObject("rightEvaluation").putArray("checks").addObject().put("checkId","SCOPE").put("status","MET");
-        var raw=TrainingMockTasksTestAccess.comparison(json);var fixed=raw.withArray("fixed").addObject().put("checkId","SCOPE").put("description","修正");
+        var leftEval=TrainingMockTasksTestAccess.evaluation(in,json);((ObjectNode)leftEval.path("checks").get(0)).put("status","GAP").withArray("evidenceRefs").addObject().put("kind","ABSENCE_CHECK").put("snapshotId","left").put("checkId","SCOPE").put("start",0).put("end",3);
+        var rightEval=TrainingMockTasksTestAccess.evaluation(in,json);((ObjectNode)rightEval.path("checks").get(0)).put("status","MET").withArray("evidenceRefs").addObject().put("kind","QUOTE").put("snapshotId","right").put("quote","new");
+        var cmp=TrainingMockTasksTestAccess.comparison(json);var fixed=cmp.withArray("fixed").addObject().put("checkId","SCOPE").put("description","修正");
         fixed.putArray("leftEvidenceRefs").addObject().put("kind","ABSENCE_CHECK").put("snapshotId","left").put("checkId","SCOPE").put("start",0).put("end",3);
         fixed.putArray("rightEvidenceRefs").addObject().put("kind","ABSENCE_CHECK").put("snapshotId","right").put("checkId","SCOPE").put("start",0).put("end",3);
-        assertThatThrownBy(()->validator.validate(ModelTask.PRACTICE_COMPARE,in,raw)).isInstanceOf(RecoveryException.class);
+        var pair=json.createObjectNode();pair.set("leftEvaluation",leftEval);pair.set("rightEvaluation",rightEval);pair.set("comparison",cmp);
+        assertThatThrownBy(()->validator.validate(ModelTask.PRACTICE_PAIR_EVALUATOR,in,pair)).isInstanceOf(RecoveryException.class);
         fixed.putArray("rightEvidenceRefs").addObject().put("kind","QUOTE").put("snapshotId","right").put("quote","new");
-        assertThat(validator.validate(ModelTask.PRACTICE_COMPARE,in,raw).path("fixed")).hasSize(1);
+        assertThat(validator.validate(ModelTask.PRACTICE_PAIR_EVALUATOR,in,pair).path("comparison").path("fixed")).hasSize(1);
         ((ObjectNode)fixed.path("leftEvidenceRefs").get(0)).put("checkId","EXPRESSION");
-        assertThatThrownBy(()->validator.validate(ModelTask.PRACTICE_COMPARE,in,raw)).isInstanceOf(RecoveryException.class);
+        assertThatThrownBy(()->validator.validate(ModelTask.PRACTICE_PAIR_EVALUATOR,in,pair)).isInstanceOf(RecoveryException.class);
     }
 }

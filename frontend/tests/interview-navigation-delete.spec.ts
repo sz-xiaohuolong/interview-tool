@@ -6,7 +6,8 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
-    const role = `合成新版删除 ${width}`
+    const tag = crypto.randomUUID().slice(0, 6)
+    const role = `合成新版删除 ${width}-${tag}`
     const created = await page.request.post('/api/interviews', { data: { requestId: crypto.randomUUID(), role, level: 'JUNIOR' } })
     expect(created.ok()).toBe(true)
     let session = await created.json() as InterviewSession
@@ -20,8 +21,13 @@ for (const width of [1440, 390]) {
     session = await confirmed.json()
     expect((await page.request.post(`${url}/finish`, { data: { requestId: crypto.randomUUID(), expectedRevision: session.revision } })).ok()).toBe(true)
     await waitFor('REPORT_READY')
-    const legacyRole = `合成旧版保留 ${width}`
-    expect((await page.request.post('/api/sessions', { data: { mode: 'QUICK', durationMinutes: 5, role: legacyRole } })).ok()).toBe(true)
+    const keptRole = `合成保留记录 ${width}-${tag}`
+    const keptCreated = await page.request.post('/api/interviews', {
+      data: { requestId: crypto.randomUUID(), sessionType: 'QUICK', role: keptRole, level: 'JUNIOR', plannedQuestionCount: 3 },
+    })
+    expect(keptCreated.ok()).toBe(true)
+    const keptId = (await keptCreated.json() as InterviewSession).id
+    await expect.poll(async () => (await (await page.request.get(`/api/interviews/${keptId}`)).json()).status).toBe('IN_PROGRESS')
     await page.goto('/')
     await page.getByRole('navigation', { name: '主导航', exact: true }).getByRole('link', { name: '综合面试', exact: true }).click()
     await expect(page).toHaveURL('/interviews')
@@ -51,14 +57,14 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL('/history')
     await page.reload()
     await expect(row).toHaveCount(0)
-    await expect(page.getByText(legacyRole, { exact: true })).toBeVisible()
+    await expect(page.getByText(keptRole, { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '已完成', exact: true }).click()
     await expect(row).toHaveCount(0)
     expect((await page.request.get(url)).status()).toBe(404)
     await page.goto(`/history/interviews/${session.id}/replay`)
     await expect(page.getByRole('alert')).toContainText('面试不存在或已删除')
     await page.getByRole('link', { name: '返回面试历史' }).click()
-    await expect(page.getByText(legacyRole, { exact: true })).toBeVisible()
+    await expect(page.getByText(keptRole, { exact: true })).toBeVisible()
     await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth))).toBe(width)
     expect(errors).toEqual([])
   })

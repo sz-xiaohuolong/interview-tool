@@ -3,7 +3,9 @@ package cn.interview.client.interview;
 import cn.interview.Application;
 import cn.interview.client.mock.MockInterviewModel;
 import cn.interview.mapper.InterviewSessionStore;
+import cn.interview.mapper.SqliteStore;
 import cn.interview.service.interview.InterviewService;
+import cn.interview.testsupport.LegacySessionFixtures;
 import cn.interview.testsupport.SyntheticTrainingData;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,6 +46,7 @@ class InterviewSessionDeletionTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired InterviewSessionStore store;
+    @Autowired SqliteStore sqliteStore;
     @Autowired InterviewService service;
     @Autowired BlockingGateway gateway;
 
@@ -137,7 +140,7 @@ class InterviewSessionDeletionTest {
         mvc.perform(delete("/api/v3/sessions/" + id).header("Origin", "https://evil.example")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v3/sessions/" + id)).andExpect(status().isOk());
         var material = postJson("/api/materials", json.createObjectNode().put("kind", "PROJECT").put("name", "合成保留项目").put("content", "接口开发与事务处理。"));
-        var legacy = postJson("/api/sessions", json.createObjectNode().put("mode", "QUICK").put("durationMinutes", 5));
+        var legacy = LegacySessionFixtures.saveCompleted(sqliteStore, json);
         mvc.perform(delete("/api/v3/sessions/" + id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/sessions/" + legacy.path("id").asText())).andExpect(status().isOk());
         var materials = json.readTree(mvc.perform(get("/api/materials")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

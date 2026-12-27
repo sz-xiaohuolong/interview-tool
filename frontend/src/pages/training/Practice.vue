@@ -50,7 +50,7 @@ const hint = computed(() => {
     const gaps = checks.filter(c => c.status === 'GAP').slice(0, 2)
     return { uncertain: !gaps.length, text: gaps.length ? gaps.map(c => brief(c.explanation)).join('；') : '上轮没有明确的遗漏记录，可以继续完善思路与异常边界。' }
   }
-  if (reviewGap.value) {
+  if (reviewGap.value || source.value?.contextOrigin === 'INTERVIEW_QUESTION') {
     try {
       const finding = JSON.parse(source.value?.context || '{}').finding
       const text = finding?.headline || finding?.observation
@@ -222,7 +222,7 @@ watch(id, () => { source.value = null; active.value = null; comparison.value = n
 
 <template>
   <div class="page training-page practice-page">
-    <div v-if="!props.embedded" class="page-heading"><h1>{{ reviewGap ? '围绕本场回答，定向补练。' : projectGap ? '围绕项目缺口，定向补练。' : id ? '同一道题，再回答一次。' : '独立作答，保留每次变化。' }}</h1><p>{{ reviewGap ? '结合本场岗位与原答缺口练一道新题，结果单独保存，不修改原复盘。' : projectGap ? '结合本场主项目独立作答。补练结果单独保存，不修改原面试证据矩阵。' : id ? '写下新答案，直接查看这次补齐了什么。' : '选择一道题，继续练习。' }}</p><RouterLink v-if="projectGap" :to="projectReportPath" class="text-link">{{ reviewGap ? '返回原面试复盘' : '返回原面试证据矩阵' }}</RouterLink></div>
+    <div v-if="!props.embedded" class="page-heading"><h1>{{ reviewGap ? '围绕本场回答，定向补练。' : projectGap ? '围绕项目缺口，定向补练。' : id ? '同一道题，再回答一次。' : '独立作答，保留每次变化。' }}</h1><p>{{ reviewGap ? '结合本场岗位与原答缺口练一道新题，结果单独保存，不修改原复盘。' : projectGap ? '结合本场主项目独立作答。补练结果单独保存，不修改原面试证据矩阵。' : id ? '写下新答案，直接查看这次补齐了什么。' : '选择一道题，继续练习。' }}</p><RouterLink v-if="projectGap || source?.contextOrigin === 'INTERVIEW_QUESTION'" :to="projectReportPath" class="text-link">{{ reviewGap || source?.contextOrigin === 'INTERVIEW_QUESTION' ? '返回原面试复盘' : '返回原面试证据矩阵' }}</RouterLink></div>
     <Notice :message="error" kind="error" /><Notice :message="notice" />
     <ModelRecovery :error="recovery" @recovered="recoverResult" />
     <button v-if="error && !active" class="btn btn-secondary" :disabled="loading" @click="load()">重新读取作答记录</button>

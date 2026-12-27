@@ -99,7 +99,7 @@ public final class MockInterviewModel {
               .put("question", prefix + questions[i % questions.length])
               .put("evidence", evidence);
       ArrayNode sourceIds = sourceIds(input, topic);
-      if (input.path("experienceVersion").asInt() == 1) {
+      if (input.path("experienceVersion").asInt() == 1 && input.path("sessionType").asText("COMPREHENSIVE").equals("COMPREHENSIVE")) {
         int projectEnd = 1 + Math.max(1, (total - 2) / 2);
         String stage = i == 0 ? "INTRO" : i == total - 1 ? "QUESTIONS" : i < projectEnd ? "PROJECT" : "TECHNICAL";
         row.put("stage", stage);
@@ -110,6 +110,12 @@ public final class MockInterviewModel {
               : "Mock 测试：围绕你提供的项目“" + clip(brief, 180) + "”，" + questions[i % questions.length]);
         }
         if (stage.equals("QUESTIONS")) row.put("question", "Mock 测试：面试接近尾声，你对岗位的技术工作或工程实践有什么问题？没有也可以明确说明。");
+      } else if (input.path("sessionType").asText().equals("PROJECT")) {
+        String brief = input.path("mainProject").path("brief").asText();
+        String quote = brief.isBlank() ? "通用岗位知识" : clip(brief, 160);
+        row.put("evidence", quote);
+        row.put("question", brief.isBlank() ? "Mock 测试：请说明项目整体架构与核心链路？"
+            : "Mock 测试：围绕你提供的项目“" + clip(brief, 180) + "”，" + questions[i % questions.length]);
       }
       var points = input.path("agentPractice").path("points");
       if (!points.isEmpty() && (input.path("sessionType").asText().equals("QUICK")
@@ -122,7 +128,7 @@ public final class MockInterviewModel {
             .put("question", "Mock 测试：" + point.path("seedQuestion").path("title").asText());
         sourceIds = sourceIds(input, topic);
       }
-      if(!input.path("sourceCode").path("evidence").isEmpty()&&java.util.Set.of("PROJECT","TECHNICAL").contains(row.path("stage").asText()))row.putArray("codeEvidenceIds").add(input.path("sourceCode").path("evidence").get(0).path("id").asText());
+      if(!input.path("sourceCode").path("evidence").isEmpty()&&(input.path("sessionType").asText().equals("PROJECT")||java.util.Set.of("PROJECT","TECHNICAL").contains(row.path("stage").asText())))row.putArray("codeEvidenceIds").add(input.path("sourceCode").path("evidence").get(0).path("id").asText());
       row.set("sourceIds", sourceIds);
       ArrayNode backups = row.putArray("backups");
       for (String question : new String[] {"请说明其中一个失败分支的触发条件和处理结果？", "你会用什么可重复的步骤验证刚才的处理方式？"}) {

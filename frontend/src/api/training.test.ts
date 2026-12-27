@@ -14,9 +14,9 @@ describe('专项训练 网络恢复', () => {
   it('响应丢失后显式重发复用请求ID，改变正文使用新ID', async () => {
     const calls: string[] = []
     vi.stubGlobal('fetch', async (_: unknown, init: RequestInit) => { calls.push(String(init.body)); throw new Error('响应丢失') })
-    await writeTraining('/review-items/a/actions', { action: 'START', expectedVersion: 0 }).catch(() => {})
-    await writeTraining('/review-items/a/actions', { expectedVersion: 0, action: 'START' }).catch(() => {})
-    await writeTraining('/review-items/a/actions', { action: 'RETURN', expectedVersion: 0 }).catch(() => {})
+    await writeTraining('/review-imports', { sessionId: 'a', expectedReportHash: 'h1' }).catch(() => {})
+    await writeTraining('/review-imports', { expectedReportHash: 'h1', sessionId: 'a' }).catch(() => {})
+    await writeTraining('/review-imports', { sessionId: 'b', expectedReportHash: 'h1' }).catch(() => {})
     expect(JSON.parse(calls[0]!).requestId).toBe(JSON.parse(calls[1]!).requestId)
     expect(JSON.parse(calls[2]!).requestId).not.toBe(JSON.parse(calls[0]!).requestId)
   })

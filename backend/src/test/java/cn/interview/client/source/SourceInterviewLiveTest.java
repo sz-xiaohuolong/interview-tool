@@ -1,13 +1,11 @@
 package cn.interview.client.source;
 
-import cn.interview.client.interview.FocusedInterviewModelClient;
 import cn.interview.client.interview.InterviewModelClient;
 import cn.interview.client.transport.OpenAiJsonClient;
 import cn.interview.dto.ModelSettings;
 import cn.interview.mapper.ModelConfigStore;
 import cn.interview.service.model.ModelConfigurationService;
 import cn.interview.service.source.CodeExplorationService;
-import cn.interview.validation.FocusedInterviewOutputValidator;
 import cn.interview.validation.InterviewOutputValidator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.*;
@@ -62,18 +60,10 @@ class SourceInterviewLiveTest {
             }else exploration.prepare(source,json.createObjectNode().put("role","Java 后端工程师").put("project",project),snapshot->write(evidence.resolve("source.json"),snapshot));
             assertThat(transport.failed).as("首次上游失败必须停止批次").isFalse();
             assertThat(source.path("evidence").size()).isGreaterThanOrEqualTo(3);
-            var focusedInput=json.createObjectNode().put("role","Java 后端工程师").put("level","MIDDLE").put("mode","PROJECT")
-                    .put("style","NORMAL").put("totalQuestions",3).put("experienceVersion",1).put("context",project).put("jd","").put("focus","");
-            focusedInput.putObject("mainProject").put("name","Petclinic 学习项目").put("brief",project).put("hypothetical",false);
-            focusedInput.set("sourceCode",source.deepCopy());
-            transport.phase="FOCUSED_PLAN";
-            var focused=new FocusedInterviewModelClient(json,settings,120,transport).call("planner",focusedInput);
-            FocusedInterviewOutputValidator.plan(focused,3,true,project);
-            CodeExplorationService.bindQuestions(focused,focused.withArray("questions"),source,false);
-            write(evidence.resolve("focused-plan.json"),focused);
+            var mainProject=json.createObjectNode().put("name","Petclinic 学习项目").put("brief",project).put("hypothetical",false);
             var input=json.createObjectNode().put("role","Java 后端工程师").put("level","MIDDLE").put("style","NORMAL").put("sessionType","COMPREHENSIVE")
                     .put("experienceVersion",1).put("totalQuestions",8).put("plannedQuestionCount",8).put("resume",project).put("project",project).put("jd","").put("correction","");
-            input.set("mainProject",focusedInput.path("mainProject").deepCopy());input.putArray("sources");
+            input.set("mainProject",mainProject);input.putArray("sources");
             var client=new InterviewModelClient(json,settings,transport);var validator=new InterviewOutputValidator(json);
             transport.phase="ANALYZE";
             var analysis=validator.analysis(client.call("ANALYZE",input,120));
@@ -84,7 +74,7 @@ class SourceInterviewLiveTest {
             validator.stageQuestions(comprehensive,clean,input);CodeExplorationService.bindQuestions(comprehensive,clean,source,true);
             write(evidence.resolve("comprehensive-plan.json"),comprehensive);
             int sourceQuestions=0;
-            for(var plan:List.of(focused,comprehensive))for(var q:plan.path("questions"))if(!q.path("codeEvidenceIds").isEmpty())sourceQuestions++;
+            for(var q:comprehensive.path("questions"))if(!q.path("codeEvidenceIds").isEmpty())sourceQuestions++;
             assertThat(sourceQuestions).as("仍须人工核对至少三道问题与真实方法的语义对应").isGreaterThanOrEqualTo(3);
             passed=true;
         } finally { transport.finish(passed); }

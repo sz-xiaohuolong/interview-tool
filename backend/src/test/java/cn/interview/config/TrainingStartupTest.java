@@ -2,6 +2,7 @@ package cn.interview.config;
 
 import cn.interview.Application;
 import cn.interview.service.interview.FocusedInterviewService;
+import cn.interview.service.interview.InterviewService;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
@@ -35,10 +36,11 @@ class TrainingStartupTest {
         }
     }
 
-    @Test void freshInstallationSupportsFocusedInterviews() {
+    @Test void freshInstallationSupportsReadOnlyHistoryAndUnifiedInterviews() {
         try (var app = start(root.resolve("v1"), false)) {
-            assertThat(app.getBean(FocusedInterviewService.class).create(new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode())
-                    .path("status").asText()).isEqualTo("IN_PROGRESS");
+            assertThat(app.getBean(FocusedInterviewService.class).list()).isEmpty();
+            assertThat(app.getBean(FocusedInterviewService.class).predictions(null)).isEmpty();
+            assertThat(app.getBean(InterviewService.class).list()).isEmpty();
         }
     }
 

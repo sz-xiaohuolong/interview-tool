@@ -11,7 +11,8 @@ import { createSession, displayDate, getInterviewStatus, levelLabels, listSessio
 import type { InterviewConfig, InterviewSessionSummary, InterviewStatus } from '../../models/interview'
 
 const route = useRoute(), router = useRouter()
-const config = ref<InterviewConfig>({ role: String(route.query.role || ''), level: String(route.query.level || ''), resumeId: '', jdId: '', jd: '', plannedQuestionCount: 8, interviewMode: 'TRAINING', timeLimitMinutes: 30, projectId: '', projectBrief: '' })
+const focus = String(route.query.focus || '').trim()
+const config = ref<InterviewConfig>({ role: String(route.query.role || ''), level: String(route.query.level || ''), resumeId: String(route.query.resumeId || ''), jdId: '', jd: focus ? `重点补强方向：${focus}` : '', plannedQuestionCount: 8, interviewMode: 'TRAINING', timeLimitMinutes: 30, projectId: String(route.query.projectId || ''), projectBrief: '' })
 const materials = ref<Material[]>([]), sessions = ref<InterviewSessionSummary[]>([]), health = ref<InterviewStatus | null>(null)
 const state = reactive({ busy: false, loading: true, error: '', historyError: '', materialError: '' })
 const valid = computed(() => !!config.value.role.trim() && ['INTERN', 'JUNIOR', 'SENIOR'].includes(config.value.level))
@@ -34,7 +35,7 @@ onMounted(async () => {
   const results = await Promise.allSettled([request<Material[]>('/materials'), listSessions(), getInterviewStatus()])
   if (results[0].status === 'fulfilled') materials.value = results[0].value
   else state.materialError = `${errorMessage(results[0].reason)} 暂时无法选择资料，可刷新重试或进行通用练习。`
-  if (results[1].status === 'fulfilled') sessions.value = results[1].value.filter(session => session.sessionType !== 'QUICK')
+  if (results[1].status === 'fulfilled') sessions.value = results[1].value.filter(session => !session.sessionType || session.sessionType === 'COMPREHENSIVE')
   else state.historyError = errorMessage(results[1].reason)
   if (results[2].status === 'fulfilled') health.value = results[2].value
   state.loading = false

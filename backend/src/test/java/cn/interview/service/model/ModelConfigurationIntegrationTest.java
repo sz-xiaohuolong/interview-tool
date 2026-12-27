@@ -80,7 +80,7 @@ class ModelConfigurationIntegrationTest {
         assertThat(result.toString()).doesNotContain("synthetic-new-key","startup-synthetic-key");
         assertThat(result.path("apiKeyConfigured").asBoolean()).isTrue();
         mvc.perform(get("/api/health")).andExpect(jsonPath("$.model").value("wire-model"));
-        llm.call("planner",json.createObjectNode());
+        llm.call("predictor",json.createObjectNode());
         assertThat(REQUEST.get().path("model").asText()).isEqualTo("wire-model");
         assertThat(AUTH.get()).isEqualTo("Bearer synthetic-new-key");
         Path file=DATA.resolve("model-config.json");assertThat(file).exists();
@@ -108,7 +108,7 @@ class ModelConfigurationIntegrationTest {
     }
     @Test void 留空密钥只允许同一连接沿用且旧版本不能覆盖()throws Exception{
         var s=save(draft());var body=draft().put("expectedRevision",s.path("revision").asLong()).put("apiKey","").put("model","changed-model");
-        s=save(body);llm.call("planner",json.createObjectNode());assertThat(AUTH.get()).isEqualTo("Bearer synthetic-new-key");
+        s=save(body);llm.call("predictor",json.createObjectNode());assertThat(AUTH.get()).isEqualTo("Bearer synthetic-new-key");
         mvc.perform(put("/api/model-config").contentType("application/json").content(body.toString())).andExpect(status().isConflict());
         body.put("expectedRevision",s.path("revision").asLong()).put("baseUrl",url()+"/other");
         mvc.perform(put("/api/model-config").contentType("application/json").content(body.toString())).andExpect(status().isBadRequest());
@@ -121,12 +121,9 @@ class ModelConfigurationIntegrationTest {
         body.put("model", "wire-model");
         assertThat(save(body).path("provider").asText()).isEqualTo("openai");
     }
-    @Test void DeepSeek旧版追问关闭思考而深度任务保留已选强度()throws Exception{
+    @Test void DeepSeek押题任务保留已选思考强度()throws Exception{
         save(draft().put("preset", "DEEPSEEK").put("reasoningEffort", "high"));
-        llm.call("interviewer", json.createObjectNode());
-        assertThat(REQUEST.get().path("thinking").path("type").asText()).isEqualTo("disabled");
-        assertThat(REQUEST.get().has("reasoning_effort")).isFalse();
-        llm.call("planner", json.createObjectNode());
+        llm.call("predictor", json.createObjectNode());
         assertThat(REQUEST.get().path("reasoning_effort").asText()).isEqualTo("high");
     }
     @Test void 本机配置可重新加载且恢复启动配置不写入启动密钥()throws Exception{

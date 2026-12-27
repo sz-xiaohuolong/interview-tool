@@ -1,9 +1,8 @@
 package cn.interview.service.interview;
 
-import cn.interview.client.interview.FocusedInterviewModelClient;
 import cn.interview.mapper.SqliteStore;
 import cn.interview.mapper.SqliteStoreTestAccess;
-import cn.interview.service.material.MaterialService;
+import cn.interview.testsupport.LegacySessionFixtures;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,21 +30,24 @@ class ApiIntegrationTest {
     @DynamicPropertySource static void config(DynamicPropertyRegistry r) { r.add("app.data-dir", () -> DATA.toString()); }
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired SqliteStore store;
 
     JsonNode postJson(String path, Object body) throws Exception {
         return json.readTree(mvc.perform(post(path).contentType("application/json").content(json.writeValueAsBytes(body)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
-    JsonNode session() throws Exception { return postJson("/api/sessions", Map.of("mode","QUICK","role","Java 后端","durationMinutes",5)); }
-    JsonNode answer(JsonNode s, String key) throws Exception {
-        return postJson("/api/sessions/"+s.path("id").asText()+"/answers", Map.of("content","我使用事务保证数据一致性，同时在失败时回滚。", "requestId",key,"expectedMessageId",s.path("messages").get(s.path("messages").size()-1).path("id").asText()));
-    }
     @Test void deletingHistoryWorksWithoutTrainingSchema() throws Exception {
-        String id=session().path("id").asText();
+        String id=LegacySessionFixtures.saveCompleted(store,json).path("id").asText();
+        mvc.perform(get("/api/sessions/"+id)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+        mvc.perform(get("/api/sessions/"+id+"/report")).andExpect(status().isOk()).andExpect(jsonPath("$.dimensions.length()").value(4));
         mvc.perform(delete("/api/sessions/"+id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/sessions/"+id)).andExpect(status().isNotFound());
         JsonNode history=json.readTree(mvc.perform(get("/api/sessions")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(history).noneMatch(s->s.path("id").asText().equals(id));
+    }
+    @Test void legacySessionCreateEndpointIsRemoved() throws Exception {
+        mvc.perform(post("/api/sessions").contentType("application/json").content("{\"mode\":\"QUICK\"}"))
+                .andExpect(status().is4xxClientError());
     }
     @Test void materialsPersistAndValidateInputs() throws Exception {
         JsonNode m = postJson("/api/materials", Map.of("kind","PROJECT","name","订单服务","content","Java、SQLite；个人负责订单接口。"));
@@ -68,40 +70,13 @@ class ApiIntegrationTest {
         mvc.perform(multipart("/api/materials/upload").file(new MockMultipartFile("file","resume.md","text/plain","项目经验".repeat(7000).getBytes())).param("kind","RESUME"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.documents[0].truncated").value(true));
     }
-    @Test void interviewCapsFollowUpsAndRejectsDuplicateOrStaleAnswers() throws Exception {
-        JsonNode s = session(); String id=s.path("id").asText();
-        assertThat(s.path("totalQuestions").asInt()).isEqualTo(3);
-        assertThat(s.has("plan")).isFalse();
-        String first=s.path("messages").get(0).path("id").asText();
-        s=answer(s,"one"); assertThat(s.path("followUpCount").asInt()).isEqualTo(1);
-        JsonNode duplicate=postJson("/api/sessions/"+id+"/answers",Map.of("content","我使用事务保证数据一致性，同时在失败时回滚。","requestId","one","expectedMessageId",first));
-        assertThat(duplicate.path("messages").size()).isEqualTo(3);
-        mvc.perform(post("/api/sessions/"+id+"/answers").contentType("application/json").content(json.writeValueAsString(Map.of("content","过期回答","requestId","stale","expectedMessageId",first)))).andExpect(status().isConflict());
-        s=answer(s,"two"); assertThat(s.path("followUpCount").asInt()).isEqualTo(2);
-        s=answer(s,"three"); assertThat(s.path("questionIndex").asInt()).isEqualTo(1); assertThat(s.path("followUpCount").asInt()).isZero();
-        s=postJson("/api/sessions/"+id+"/finish",Map.of());
-        assertThat(s.path("status").asText()).isEqualTo("COMPLETED");
-        mvc.perform(post("/api/sessions/"+id+"/answers").contentType("application/json").content(json.writeValueAsString(Map.of("content","结束后","requestId","late","expectedMessageId",first)))).andExpect(status().isConflict());
-        mvc.perform(get("/api/sessions/"+id+"/report")).andExpect(status().isOk()).andExpect(jsonPath("$.dimensions.length()").value(4));
-        mvc.perform(get("/api/sessions/"+id)).andExpect(status().isOk()).andExpect(jsonPath("$.messages.length()").value(7));
-        assertThat(Files.exists(DATA.resolve("interview.db"))).isTrue();
-    }
-    @Test void predictionsHaveTenQuestionsAndPracticeOneOnly() throws Exception {
+    @Test void predictionsHaveTenQuestionsAndSurviveResumeDeletion() throws Exception {
         JsonNode resume=postJson("/api/materials",Map.of("kind","RESUME","name","我的简历","content","使用 Spring Boot 和 SQLite 开发订单接口，负责事务。"));
         JsonNode p=postJson("/api/predictions",Map.of("resumeId",resume.path("id").asText(),"role","Java 后端","jd","后端开发"));
         assertThat(p.path("questions").size()).isEqualTo(10);
-        JsonNode s=postJson("/api/sessions",Map.of("mode","RESUME","predictionId",p.path("id").asText(),"questionId",p.path("questions").get(0).path("id").asText()));
-        assertThat(s.path("totalQuestions").asInt()).isEqualTo(1);
         mvc.perform(delete("/api/materials/"+resume.path("id").asText())).andExpect(status().isNoContent());
-        s=answer(s,"a"); s=answer(s,"b"); s=answer(s,"c");
-        assertThat(s.path("status").asText()).isEqualTo("COMPLETED");
-    }
-    @Test void noAnswersCannotGenerateInventedScores() throws Exception {
-        JsonNode s=session(); String id=s.path("id").asText();
-        postJson("/api/sessions/"+id+"/finish",Map.of());
-        JsonNode report=json.readTree(mvc.perform(get("/api/sessions/"+id+"/report")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(report.path("summary").asText()).contains("没有");
-        assertThat(report.path("dimensions").get(0).path("reason").asText()).contains("回答");
+        JsonNode list=json.readTree(mvc.perform(get("/api/predictions")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(list).anyMatch(row->row.path("id").asText().equals(p.path("id").asText()));
     }
     @Test void crossOriginWritesAreRejected() throws Exception {
         mvc.perform(post("/api/materials").header("Origin","https://evil.example").contentType("application/json").content("{\"kind\":\"JD\",\"name\":\"岗位\",\"content\":\"Java\"}")).andExpect(status().isForbidden());
@@ -137,26 +112,6 @@ class ApiIntegrationTest {
         mvc.perform(delete("/api/materials/"+id+"/documents/"+documentId)).andExpect(status().isNoContent());
         mvc.perform(get("/api/materials?kind=PROJECT")).andExpect(status().isOk());
     }
-    @Test void contextTruncationAndDeletedProjectDoNotChangeSessionSnapshot() throws Exception {
-        JsonNode project=postJson("/api/materials",Map.of("kind","PROJECT","name","长项目","content","设计资料".repeat(6000)));
-        String id=project.path("id").asText();
-        mvc.perform(multipart("/api/materials/"+id+"/documents").file(new MockMultipartFile("file","notes.md","text/plain","职责说明".repeat(6000).getBytes()))).andExpect(status().isOk());
-        JsonNode s=postJson("/api/sessions",Map.of("mode","PROJECT","materialId",id,"durationMinutes",5));
-        assertThat(s.path("contextTruncated").asBoolean()).isTrue();assertThat(s.path("status").asText()).isEqualTo("IN_PROGRESS");
-        mvc.perform(delete("/api/materials/"+id)).andExpect(status().isNoContent());
-        s=answer(s,"project-answer");assertThat(s.path("status").asText()).isEqualTo("IN_PROGRESS");
-        SqliteStore reopened=new SqliteStore(DATA.toString(),json);
-        assertThat(reopened.session(s.path("id").asText()).path("context").asText()).contains("设计资料").hasSize(30000);
-    }
-    @Test void reopeningDatabaseRecoversPendingAnswerWithoutAddingAnotherAnswer() throws Exception {
-        JsonNode s=session();s=answer(s,"restart-answer");String id=s.path("id").asText();
-        SqliteStore reopened=new SqliteStore(DATA.toString(),json);var saved=reopened.session(id);
-        ((com.fasterxml.jackson.databind.node.ArrayNode)saved.path("messages")).remove(2);saved.put("pendingAction","INTERVIEW");reopened.saveSession(saved);
-        FocusedInterviewModelClient mock=new FocusedInterviewModelClient(json,"mock","","","",1,"");FocusedInterviewService recovered=new FocusedInterviewService(reopened,new MaterialService(reopened),mock,json);recovered.recover();
-        assertThat(recovered.get(id).path("status").asText()).isEqualTo("INTERRUPTED");
-        assertThat(recovered.get(id).path("messages").size()).isEqualTo(2);
-        assertThat(recovered.retry(id).path("messages").size()).isEqualTo(3);
-    }
     @Test void rejectsInvalidFileSizeAndUntrustedLocalPorts() throws Exception {
         mvc.perform(multipart("/api/materials/upload").file(new MockMultipartFile("file","large.md","text/plain",new byte[5*1024*1024+1])).param("kind","RESUME")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/materials").header("Origin","http://127.0.0.1:9999").contentType("application/json").content("{}" )).andExpect(status().isForbidden());
@@ -167,11 +122,11 @@ class ApiIntegrationTest {
         mvc.perform(post(java.net.URI.create("/%61pi/materials")).header("Origin","https://evil.example").header("Sec-Fetch-Site","cross-site").contentType("application/json").content("{\"kind\":\"JD\",\"name\":\"不可信请求\",\"content\":\"恶意跨站写入\"}")).andExpect(status().isForbidden());
     }
 
-    @Test void savedPredictionWithAnswerLeakCannotBecomeInterviewQuestion() throws Exception {
+    @Test void savedPredictionWithAnswerLeakCannotBecomeSingleInterviewQuestion() throws Exception {
         JsonNode resume=postJson("/api/materials",Map.of("kind","RESUME","name","旧押题记录","content","我负责 Java 后端事务处理。"));
         JsonNode p=postJson("/api/predictions",Map.of("resumeId",resume.path("id").asText()));
-        SqliteStore store=new SqliteStore(DATA.toString(),json);var saved=store.prediction(p.path("id").asText());((com.fasterxml.jackson.databind.node.ObjectNode)saved.path("questions").get(0)).put("question","请解释事务？参考答案：事务满足 ACID。");SqliteStoreTestAccess.jdbc(store).update("UPDATE predictions SET payload=? WHERE id=?",store.encode(saved),p.path("id").asText());
-        mvc.perform(post("/api/sessions").contentType("application/json").content(json.writeValueAsString(Map.of("mode","RESUME","predictionId",p.path("id").asText(),"questionId",p.path("questions").get(0).path("id").asText())))).andExpect(status().isBadGateway());
+        var saved=store.prediction(p.path("id").asText());((com.fasterxml.jackson.databind.node.ObjectNode)saved.path("questions").get(0)).put("question","请解释事务？参考答案：事务满足 ACID。");SqliteStoreTestAccess.jdbc(store).update("UPDATE predictions SET payload=? WHERE id=?",store.encode(saved),p.path("id").asText());
+        mvc.perform(post("/api/interviews").contentType("application/json").content(json.writeValueAsString(Map.of("requestId",java.util.UUID.randomUUID().toString(),"sessionType","SINGLE","predictionId",p.path("id").asText(),"questionId",p.path("questions").get(0).path("id").asText())))).andExpect(status().isBadGateway());
     }
 
 }

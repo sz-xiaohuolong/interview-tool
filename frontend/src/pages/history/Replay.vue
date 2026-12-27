@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowUpRight, Bot, Code2, User } from 'lucide-vue-next'
 import { request, errorMessage } from '../../api'
 import type { Message, Session } from '../../types'
 import type { InterviewMessage, InterviewSession } from '../../models/interview'
-import { displayDate, getSession, levelLabels } from '../../api/interviews'
+import { displayDate, getSession, levelLabels, sessionTypeLabels } from '../../api/interviews'
 import { modeNames } from '../../format'
 import Notice from '../../components/common/Notice.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
@@ -25,7 +25,7 @@ const activeJumpId = ref('')
 const answerCount = computed(() => session.value?.messages.filter(message => message.role === 'USER').length || 0)
 const modeLabel = computed(() => session.value && 'mode' in session.value
   ? modeNames[session.value.mode]
-  : session.value?.sessionType === 'QUICK' ? '快速练习' : '综合面试')
+  : sessionTypeLabels[session.value?.sessionType || 'COMPREHENSIVE'] || '综合面试')
 const levelLabel = computed(() => session.value ? (levelLabels[session.value.level] || session.value.level) : '')
 const reportHref = computed(() => {
   if (!session.value) return ''

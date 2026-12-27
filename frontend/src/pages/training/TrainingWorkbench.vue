@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Trash2, Search, Target, CircleCheck, BookOpen, Layers3, GitCompareArrows, Flame, X, ChevronDown } from 'lucide-vue-next'
 import { training, writeTraining } from '../../api/training'
-import type { Page, ReviewItem, Skill } from '../../models/training'
+import type { Page, ReviewItem } from '../../models/training'
 import { trainingNavigation } from '../../navigation'
 import Notice from '../../components/common/Notice.vue'
 import LoadingState from '../../components/common/LoadingState.vue'
@@ -20,7 +20,7 @@ interface Row { key: string; kind: 'review' | 'case'; id: string; revision: numb
 const route = useRoute(), router = useRouter()
 const reviews = ref<ReviewItem[]>([]), cases = ref<PracticeSummary[]>([]), loading = ref(true), error = ref(''), notice = ref(''), deleting = ref('')
 const list = ref<HTMLElement | null>(null), filter = ref('all'), search = ref(''), visibleCount = ref(30)
-const searchInput = ref<HTMLInputElement | null>(null), skills = ref<Skill[]>([])
+const searchInput = ref<HTMLInputElement | null>(null)
 const activeMethod = ref('trace')
 const methods = [
   { id: 'trace', title: '盲区溯源', caption: '找到上次遗漏的关键点', icon: BookOpen, tip: '先回看上次薄弱点与原答，找出一个需要补齐的细节。没有明确发现时，从题目要求重新梳理。' },
@@ -119,10 +119,7 @@ const stateFilters = computed(() => [
   { value: 'ongoing', label: '练习中', count: stats.value.ongoing },
   { value: 'done', label: '已攻克', count: stats.value.done },
 ])
-const recommendedDomain = computed(() => {
-  const ids = recommendedRow.value?.review?.skillIds || []
-  return skills.value.filter(s => ids.includes(s.id)).map(s => s.name).join(' / ') || '领域待标注'
-})
+const recommendedDomain = computed(() => recommendedRow.value?.origin || '错题重练')
 function rowFacetIndex(row: Row) {
   if (row.origin === '项目故事') return 2
   if (row.origin === '复盘补练') return 4
@@ -145,10 +142,6 @@ async function focusSearch(event: KeyboardEvent) {
   event.preventDefault()
   if (hasSelection.value && window.matchMedia?.('(max-width: 760px)').matches) await back()
   searchInput.value?.focus()
-}
-async function loadSkills() {
-  try { skills.value = (await training<{ items?: Skill[] }>('/skills')).items || [] }
-  catch { /* 领域标签不可用时明确显示待标注，不影响题目与作答。 */ }
 }
 
 function rememberView() {
@@ -252,7 +245,6 @@ watch([filter, search], () => {
 
 onMounted(() => {
   void load()
-  void loadSkills()
   window.addEventListener('keydown', focusSearch)
 })
 onBeforeUnmount(() => {

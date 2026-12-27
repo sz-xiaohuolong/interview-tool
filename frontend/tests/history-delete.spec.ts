@@ -9,19 +9,30 @@ for (const width of [1440, 390]) {
     const completedRole = `合成已完成删除 ${width}`
     const keptRole = `合成保留记录 ${width}`
     async function create(name: string) {
-      const response = await page.request.post('/api/sessions', { data: { mode: 'QUICK', durationMinutes: 5, role: name } })
+      const response = await page.request.post('/api/interviews', {
+        data: { requestId: crypto.randomUUID(), sessionType: 'QUICK', role: name, level: 'JUNIOR', plannedQuestionCount: 3 },
+      })
       expect(response.ok()).toBe(true)
-      return (await response.json()).id as string
+      const created = await response.json() as { id: string; status: string; revision: number }
+      let current = created
+      await expect.poll(async () => {
+        current = await (await page.request.get(`/api/interviews/${current.id}`)).json()
+        return current.status
+      }).toBe('IN_PROGRESS')
+      return current
     }
-    const activeId = await create(role)
-    const completedId = await create(completedRole)
-    expect((await page.request.post(`/api/sessions/${completedId}/finish`, { data: {} })).ok()).toBe(true)
+    const active = await create(role)
+    const completed = await create(completedRole)
+    expect((await page.request.post(`/api/interviews/${completed.id}/finish`, {
+      data: { requestId: crypto.randomUUID(), expectedRevision: completed.revision },
+    })).ok()).toBe(true)
+    await expect.poll(async () => (await (await page.request.get(`/api/interviews/${completed.id}`)).json()).status).toBe('REPORT_READY')
     await create(keptRole)
     await page.goto('/history')
     const activeRow = page.locator('.history-row').filter({ hasText: role })
     const completedRow = page.locator('.history-row').filter({ hasText: completedRole })
-    await expect(activeRow.getByRole('link', { name: '继续面试' })).toHaveAttribute('href', `/sessions/${activeId}`)
-    await expect(completedRow.getByRole('link', { name: '查看复盘' })).toHaveAttribute('href', `/reports/${completedId}`)
+    await expect(activeRow.getByRole('link', { name: '继续面试' })).toHaveAttribute('href', `/interviews/${active.id}`)
+    await expect(completedRow.getByRole('link', { name: '查看复盘' })).toHaveAttribute('href', `/interviews/${completed.id}`)
     await page.screenshot({ path: testInfo.outputPath('history-before-delete.png'), fullPage: true })
     page.once('dialog', dialog => dialog.dismiss())
     await activeRow.getByRole('button', { name: `删除${role}的面试记录` }).click()

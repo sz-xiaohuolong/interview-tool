@@ -11,12 +11,6 @@ export const trainingNavigation = [
   { to: '/review', title: '错题重练', detailTitle: '练习详情' },
   { to: '/stories', title: '项目经历', detailTitle: '经历详情' },
 ]
-// 历史页面继续可读，但不再占用日常专项入口。
-const legacyTraining = [
-  { to: '/skills', title: '能力看板', detailTitle: '能力详情' },
-  { to: '/jd-diagnostics', title: '岗位诊断', detailTitle: '诊断详情' },
-  { to: '/design-practice', title: '系统设计', detailTitle: '训练详情' },
-]
 
 function belongsTo(path: string, root: string) { return path === root || path.startsWith(`${root}/`) }
 
@@ -24,14 +18,13 @@ export function navigationFor(path: string, pageTitle = '', sessionType?: Interv
   path = path.toLowerCase().replace(/\/+$/, '') || '/'
   // 兼容旧书签，导航归属仍使用当前业务路径。
   path = path.replace(/^\/interview-v3(?=\/|$)/, '/interviews')
-  const training = [...trainingNavigation, ...legacyTraining].find(item => belongsTo(path, item.to)
-    || (item.to === '/review' && belongsTo(path, '/practice'))
-    || (item.to === '/jd-diagnostics' && belongsTo(path, '/sprints')))
+  const training = trainingNavigation.find(item => belongsTo(path, item.to)
+    || (item.to === '/review' && belongsTo(path, '/practice')))
   if (training) {
     const detail = path !== training.to && path !== '/practice'
     const breadcrumbs: LocationStep[] = [{ title: '专项训练', to: '/review' },
       { title: training.title, ...(detail ? { to: training.to } : {}) }]
-    if (detail) breadcrumbs.push({ title: belongsTo(path, '/sprints') ? '训练清单' : training.detailTitle })
+    if (detail) breadcrumbs.push({ title: training.detailTitle })
     return { primary: 'training' as PrimarySection, training, breadcrumbs }
   }
   let primary: PrimarySection = 'overview'
@@ -39,6 +32,12 @@ export function navigationFor(path: string, pageTitle = '', sessionType?: Interv
   if (path === '/configure/quick' || (belongsTo(path, '/interviews') && sessionType === 'QUICK')) {
     primary = 'quick'
     breadcrumbs = path === '/configure/quick' ? [{ title: '快速练习' }] : [{ title: '快速练习', to: '/configure/quick' }, { title: '练习工作台' }]
+  } else if (belongsTo(path, '/interviews') && sessionType === 'PROJECT') {
+    primary = 'interview'
+    breadcrumbs = [{ title: '项目深挖', to: '/configure/project' }, { title: '面试工作台' }]
+  } else if (belongsTo(path, '/interviews') && sessionType === 'SINGLE') {
+    primary = 'interview'
+    breadcrumbs = [{ title: '押题单题', to: '/configure/resume' }, { title: '单题模拟' }]
   } else if (belongsTo(path, '/configure') || belongsTo(path, '/interviews')) {
     primary = 'interview'
     breadcrumbs = [{ title: '综合面试', to: '/interviews' }, { title: pageTitle || '准备面试' }]

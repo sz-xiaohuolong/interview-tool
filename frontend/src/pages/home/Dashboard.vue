@@ -492,6 +492,7 @@ onBeforeUnmount(() => {
   max-width: 1400px;
   margin: 0 auto;
   padding: 0 36px 48px;
+  overflow-x: clip;
 }
 .home-notices {
   padding-top: 12px;
@@ -887,6 +888,10 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .today {
     padding: 0 14px 36px;
+  }
+  .hero-gem {
+    margin: 0 -14px;
+    overflow: hidden;
   }
   .plan {
     grid-template-columns: minmax(0, 1fr);

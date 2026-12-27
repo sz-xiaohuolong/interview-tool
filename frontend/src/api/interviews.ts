@@ -23,6 +23,12 @@ export function mutateSession(id: string, action: SessionAction, body: MutationB
   })
 }
 
+export const sessionTypeLabels: Record<string, string> = {
+  COMPREHENSIVE: '综合面试',
+  QUICK: '快速练习',
+  PROJECT: '项目深挖',
+  SINGLE: '押题单题',
+}
 export const levelLabels: Record<string, string> = { INTERN: '实习生', JUNIOR: '初级', SENIOR: '中高级' }
 export const agentTopicLabels: Record<string, string> = {
   AGENT_ARCHITECTURE: '架构与规划',

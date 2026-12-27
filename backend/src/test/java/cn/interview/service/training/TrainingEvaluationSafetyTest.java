@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties={"app.llm.provider=mock","app.training.enabled=true"})
 class TrainingEvaluationSafetyTest {
     @Autowired ObjectProvider<ModelTaskHandler> handlers;
+    @Autowired ObjectProvider<cn.interview.mapper.InterviewSessionStore> interviews;
     @Autowired TrainingModelClient trainingLlm;
     @Autowired FocusedInterviewModelClient baseLlm;
 
@@ -41,7 +42,7 @@ class TrainingEvaluationSafetyTest {
         var caseRow=db.object().put("familyId",Models.id()).put("caseVersion",1).put("sourceKind","SESSION").put("sourceId","synthetic").put("question","解释事务").put("context","").put("mock",true);caseRow.set("rubric",practice.rubric());caseRow.putArray("priorDialogue");db.atomic(()->db.insert("v2_practice_cases",caseRow));
         var a=practice.attempt(caseRow.path("id").asText(),db.object().put("requestId","draft").put("exposureDeclaration","UNKNOWN")).body();String aid=a.path("id").asText();
         AtomicInteger calls=new AtomicInteger();var broken=new TrainingModelClient(baseLlm::connection,db.json(),new cn.interview.client.transport.OpenAiJsonClient(db.json()),60){@Override public ObjectNode call(ModelTask task,ObjectNode input,ObjectNode protocol){calls.incrementAndGet();throw TrainingModelClient.failed("MODEL_TEST_FAILURE","合成失败");}};
-        var failing=new ModelTaskRunner(db,ops,broken,validator,capacity,handlers);var service=new PracticeService(db,ops,failing);var body=db.object().put("requestId","submit").put("expectedVersion",0).put("answer","不可覆盖的合成答案");
+        var failing=new ModelTaskRunner(db,ops,broken,validator,capacity,handlers);var service=new PracticeService(db,ops,failing,interviews);var body=db.object().put("requestId","submit").put("expectedVersion",0).put("answer","不可覆盖的合成答案");
         assertThatThrownBy(()->service.submit(aid,body)).isInstanceOf(RecoveryException.class);
         var failed=db.get("v2_practice_attempts",aid);assertThat(failed.path("status").asText()).isEqualTo("FAILED");assertThat(failed.path("answerText").asText()).isEqualTo("不可覆盖的合成答案");
         assertThatThrownBy(()->service.submit(aid,body)).isInstanceOf(RecoveryException.class);assertThat(calls).hasValue(1);

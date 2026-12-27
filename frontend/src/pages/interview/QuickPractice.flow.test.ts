@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import appRouter from '../../router'
-import App from '../../App.vue'
 import { registerInterviewRoutes } from '../../routing/interviews'
 
 beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()))
@@ -213,26 +212,4 @@ it('创建失败保留配置并明确报错，不能改调旧接口', async () =
   expect(router.currentRoute.value.path).toBe('/configure/quick')
   expect(writes).toHaveLength(1)
   expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/sessions'))).toBe(false)
-})
-
- it('真实应用中的关联训练仍提交旧场次接口并保留训练目标', async () => {
-  const writes: { url: string; body: Record<string, unknown> }[] = []
-  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url === '/api/health') return respond({ provider: 'openai', configured: true })
-    if (url === '/api/sessions' && options?.method === 'POST') { writes.push({ url, body: JSON.parse(String(options.body)) }); return respond({ id: 'linked-created' }) }
-    throw new Error(`出现未约定接口：${url}`)
-  })
-  vi.stubGlobal('fetch', fetcher)
-  const router = createRouter({ history: createMemoryHistory(), routes: appRouter.options.routes })
-  registerInterviewRoutes(router)
-  router.addRoute({ path: '/sessions/:id', component: { template: '<div>已进入关联面试</div>' } })
-  await router.push('/configure/quick?trainingLinkId=linked-source&focus=缓存击穿&role=Java&level=SENIOR'); await router.isReady()
-  wrapper = mount(App, { global: { plugins: [router] } }); await flushPromises()
-  expect(wrapper.find('#quick-role').exists()).toBe(false)
-  expect(wrapper.get<HTMLTextAreaElement>('#linked-focus').element.value).toBe('缓存击穿')
-  await wrapper.get('form').trigger('submit'); await flushPromises()
-  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/sessions/linked-created'))
-  expect(writes).toHaveLength(1)
-  expect(writes[0]).toMatchObject({ url: '/api/sessions', body: { mode: 'QUICK', trainingLinkId: 'linked-source', focus: '缓存击穿', role: 'Java', level: 'SENIOR' } })
-  expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/interviews'))).toBe(false)
 })

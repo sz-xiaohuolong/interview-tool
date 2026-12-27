@@ -1,7 +1,7 @@
 import type { SourceCodeSnapshot, SourceQuestion } from '../source-code'
 import type { ProjectEvidenceMatrix } from '../project-evidence'
 
-export type InterviewSessionType = 'COMPREHENSIVE' | 'QUICK'
+export type InterviewSessionType = 'COMPREHENSIVE' | 'QUICK' | 'PROJECT' | 'SINGLE'
 export type AgentPracticePreference = 'NEW_FIRST' | 'REVIEW'
 
 export interface AgentPracticeOptionsRequest {
@@ -34,6 +34,8 @@ export interface InterviewConfig {
   timeLimitMinutes?: number
   projectId?: string
   projectBrief?: string
+  predictionId?: string
+  questionId?: string
   agentTopics?: string[]
   practicePreference?: AgentPracticePreference
   acceptReviewFill?: boolean

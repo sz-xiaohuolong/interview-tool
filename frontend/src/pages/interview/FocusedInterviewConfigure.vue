@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, RefreshCw, CircleCheck, FileText, Timer, Layers, SlidersHorizontal, Zap, ChevronDown, ChevronUp, ShieldAlert, Lightbulb, MessageCircle, Check, Sparkles, Target, Compass, CircleHelp, Minimize2, Maximize2,  } from 'lucide-vue-next'
+import { ArrowRight, RefreshCw, CircleCheck, FileText, Layers, SlidersHorizontal, Zap, ChevronDown, ChevronUp, ShieldAlert, Lightbulb, MessageCircle, Sparkles, Target, Compass, Minimize2, Maximize2 } from 'lucide-vue-next'
 import { request, post, errorMessage } from '../../api'
-import type { Material, Prediction, Session, InterviewMode } from '../../types'
+import { createSession, requestId } from '../../api/interviews'
+import type { Material, Prediction } from '../../types'
+import PrismFacetTag from '../../components/prism/PrismFacetTag.vue'
 import Notice from '../../components/common/Notice.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
 import LoadingState from '../../components/common/LoadingState.vue'
@@ -17,14 +19,24 @@ const sourceRole = String(route.query.role || '大模型应用 / Agent 开发工
 const isPresetRole = ['大模型应用 / Agent 开发工程师', 'Java 后端工程师'].includes(sourceRole)
 const selectedRole = ref(isPresetRole ? sourceRole : '自定义岗位'), customRole = ref(isPresetRole ? '' : sourceRole)
 const sourceLevel = String(route.query.level || 'JUNIOR')
-const level = ref(['INTERN', 'JUNIOR', 'SENIOR'].includes(sourceLevel) ? sourceLevel : 'JUNIOR'), duration = ref(10), style = ref('NORMAL'), jd = ref(''), jdId = ref('')
+const level = ref(['INTERN', 'JUNIOR', 'SENIOR'].includes(sourceLevel) ? sourceLevel : 'JUNIOR'), plannedQuestionCount = ref(5), jdId = ref('')
+const focus = String(route.query.focus || '').trim()
+const jd = ref(focus && !isResume.value ? `重点补强方向：${focus}` : '')
 const role = computed(() => selectedRole.value === '自定义岗位' ? customRole.value.trim() : selectedRole.value)
-const titles: Record<string, string> = { quick: '准备好，开始你的下一场面试。', resume: '让简历里的每一行，都经得起追问。', project: '把做过的项目，真正讲透。' }
-const notes: Record<string, string> = { quick: '选择岗位和节奏，面试官会根据你的回答继续深入。', resume: '从真实经历中提炼值得准备的问题，逐题练习你的表达。', project: '围绕项目背景、实现细节和方案权衡，进行多轮深度对话。' }
+const titles: Record<string, string> = { resume: '让简历里的每一行，都经得起追问。', project: '把做过的项目，真正讲透。' }
+const notes: Record<string, string> = { resume: '从真实经历中提炼值得准备的问题，逐题开启单题模拟追问与复盘。', project: '围绕项目背景、实现细节、源码依据与方案权衡，进行多轮深度对话。' }
 const selectedMaterial = computed(() => materials.value.find(m => m.id === selected.value))
 const truncated = computed(() => selectedMaterial.value?.documents.some(d => d.truncated))
-const ready = computed(() => !!role.value && (mode.value === 'quick' || !!selected.value))
-const focus = String(route.query.focus || '')
+const ready = computed(() => !!role.value && !!selected.value)
+const comprehensiveLink = computed(() => ({
+  path: '/interviews',
+  query: {
+    ...(selected.value ? { resumeId: selected.value } : {}),
+    ...(role.value ? { role: role.value } : {}),
+    level: level.value,
+  },
+}))
+let pendingProject: { fingerprint: string; id: string } | null = null
 
 // 交互增强与折叠状态
 const showConfigDrawer = ref(false)
@@ -95,24 +107,49 @@ onMounted(async () => {
   }
 })
 
-async function start(predictionId?: string, questionId?: string) {
-  if (busy.value || !ready.value) return
+async function startProject() {
+  if (busy.value || !ready.value || isResume.value) return
+  busy.value = true
+  error.value = ''
+  const payload = {
+    sessionType: 'PROJECT' as const,
+    role: role.value,
+    level: level.value,
+    resumeId: '',
+    jdId: jdId.value,
+    jd: jd.value,
+    projectId: selected.value,
+    plannedQuestionCount: plannedQuestionCount.value,
+  }
+  const fingerprint = JSON.stringify(payload)
+  if (pendingProject?.fingerprint !== fingerprint) pendingProject = { fingerprint, id: requestId() }
+  try {
+    const created = await createSession(payload, pendingProject.id)
+    pendingProject = null
+    await router.push(`/interviews/${encodeURIComponent(created.id)}`)
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function startSingle(predictionId: string, questionId?: string) {
+  if (busy.value || !predictionId || !questionId) return
   busy.value = true
   error.value = ''
   try {
-    const session = await post<Session>('/sessions', {
-      mode: mode.value.toUpperCase() as InterviewMode,
+    const created = await createSession({
+      sessionType: 'SINGLE',
       role: role.value,
       level: level.value,
-      durationMinutes: duration.value,
-      style: style.value,
-      jd: jd.value,
-      materialId: selected.value || undefined,
+      resumeId: '',
+      jdId: '',
+      jd: '',
       predictionId,
       questionId,
-      focus,
-    })
-    await router.push(`/sessions/${session.id}`)
+    }, requestId())
+    await router.push(`/interviews/${encodeURIComponent(created.id)}`)
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -162,7 +199,7 @@ async function predict() {
 
     <div v-else class="configure-body">
       <!-- 场景 A：已有押题成果态（isResume && prediction）时的顶置画像卡 -->
-      <section v-if="isResume && prediction" class="profile-hero-card">
+      <section v-if="isResume && prediction" class="plate profile-hero-card">
         <div class="hero-left">
           <div class="resume-avatar">
             <FileText :size="28" />
@@ -184,7 +221,7 @@ async function predict() {
         <div class="hero-actions">
           <button
             type="button"
-            class="btn btn-secondary btn-sm toggle-config-btn"
+            class="btn btn-glass btn-sm toggle-config-btn"
             :class="{ active: showConfigDrawer }"
             @click="showConfigDrawer = !showConfigDrawer"
           >
@@ -195,13 +232,21 @@ async function predict() {
           </button>
           <button
             type="button"
-            class="btn btn-primary btn-sm quick-first-btn"
+            class="btn btn-glass btn-sm quick-first-btn"
             :disabled="busy || !prediction.questions.length"
-            @click="start(prediction.id, prediction.questions[0]?.id)"
+            @click="startSingle(prediction.id, prediction.questions[0]?.id)"
           >
             <Zap :size="15" />
-            <span>从第 01 题开始专项练习</span>
+            <span>从第 01 题开始单题模拟</span>
           </button>
+          <RouterLink
+            :to="comprehensiveLink"
+            class="btn btn-ink btn-sm"
+            data-action="start-comprehensive"
+          >
+            <span>基于简历开始综合面试</span>
+            <ArrowRight :size="14" />
+          </RouterLink>
         </div>
       </section>
 
@@ -212,17 +257,17 @@ async function predict() {
           class="two-columns configure-layout"
           :class="{ 'embedded-drawer': isResume && prediction }"
         >
-          <form class="panel config-form-panel" @submit.prevent="isResume ? predict() : start()">
+          <form class="plate config-form-panel" @submit.prevent="isResume ? predict() : startProject()">
             <div class="heading-row">
               <div class="panel-title-group">
-                <h2>{{ isResume ? '押题规划设置' : '面试准备设置' }}</h2>
+                <h2>{{ isResume ? '押题规划设置' : '项目深挖设置' }}</h2>
                 <span class="muted tiny">设置对齐的目标岗位与技术标准</span>
               </div>
-              <span class="badge badge-accent">{{ { quick: '快速面试', resume: '简历押题', project: '项目深挖' }[mode] }}</span>
+              <PrismFacetTag :index="isResume ? 2 : 3">{{ isResume ? '简历押题' : '项目深挖' }}</PrismFacetTag>
             </div>
 
             <!-- 选择简历或项目 -->
-            <div v-if="mode !== 'quick'" class="form-field">
+            <div class="form-field">
               <label for="material-select">{{ isResume ? '选择匹配的简历' : '选择深挖的项目' }}</label>
               <div v-if="materials.length" class="select-wrapper">
                 <select id="material-select" :aria-label="isResume ? '选择简历' : '选择项目'" v-model="selected" :disabled="busy">
@@ -268,46 +313,35 @@ async function predict() {
               />
             </div>
 
-            <!-- 级别与风格（非简历模式） -->
-            <div v-if="!isResume" class="form-grid">
-              <div class="form-field">
-                <label for="level">岗位级别</label>
-                <div class="select-wrapper">
-                  <select id="level" v-model="level" :disabled="busy">
-                    <option value="INTERN">实习生</option>
-                    <option value="JUNIOR">初级工程师</option>
-                    <option value="SENIOR">中高级工程师</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-field">
-                <label for="style">面试官风格</label>
-                <div class="select-wrapper">
-                  <select id="style" v-model="style" :disabled="busy">
-                    <option value="NORMAL">常规循序引导</option>
-                    <option value="PRESSURE">压力与极限追问</option>
-                  </select>
-                </div>
+            <!-- 职级与题量（项目深挖模式） -->
+            <div v-if="!isResume" class="form-field">
+              <label for="level">岗位级别</label>
+              <div class="select-wrapper">
+                <select id="level" v-model="level" :disabled="busy">
+                  <option value="INTERN">实习生</option>
+                  <option value="JUNIOR">初级工程师</option>
+                  <option value="SENIOR">中高级工程师</option>
+                </select>
               </div>
             </div>
 
             <div v-if="!isResume" class="form-field form-section">
-              <label>预计练习时长</label>
-              <div class="segmented" role="group" aria-label="目标时长">
+              <label>主问题题量</label>
+              <div class="segmented" role="group" aria-label="计划题量">
                 <button
-                  v-for="n in [5, 10, 20]"
+                  v-for="n in [3, 5, 8]"
                   :key="n"
                   type="button"
                   class="segment"
-                  :class="{ active: duration === n }"
-                  :aria-pressed="duration === n"
+                  :class="{ active: plannedQuestionCount === n }"
+                  :aria-pressed="plannedQuestionCount === n"
                   :disabled="busy"
-                  @click="duration = n"
+                  @click="plannedQuestionCount = n"
                 >
-                  {{ n }} 分钟
+                  {{ n }} 题
                 </button>
               </div>
-              <p class="form-help">预计 {{ duration === 5 ? 3 : duration === 10 ? 5 : 8 }} 道主问题，不限时，可随时结束与复盘。</p>
+              <p class="form-help">计划 {{ plannedQuestionCount }} 道主问题（追问另计），不限时，可随时结束并在复盘查看 7 维项目证据矩阵。</p>
             </div>
 
             <!-- JD 补充与技术栈 -->
@@ -335,7 +369,7 @@ async function predict() {
 
             <!-- 提交按钮 -->
             <button
-              class="btn btn-primary submit-btn"
+              class="btn btn-ink submit-btn"
               type="submit"
               :disabled="busy || !ready"
             >
@@ -350,15 +384,24 @@ async function predict() {
                   busy
                     ? isResume
                       ? '正在深度分析经历并定制 10 道押题…'
-                      : '面试官正在构思本场问题…'
+                      : '正在准备项目深挖面试…'
                     : isResume
                     ? prediction
                       ? '重新生成 10 道针对性押题'
                       : '生成 10 道针对性押题'
-                    : '开始面试'
+                    : '开始项目深挖'
                 }}
               </span>
             </button>
+            <RouterLink
+              v-if="isResume && selected"
+              :to="comprehensiveLink"
+              class="btn btn-glass btn-wide secondary-submit-link"
+              data-action="start-comprehensive-form"
+            >
+              <span>基于简历开始综合面试</span>
+              <ArrowRight :size="16" />
+            </RouterLink>
           </form>
 
           <!-- 右侧边栏指导卡片 -->
@@ -366,7 +409,7 @@ async function predict() {
             <div class="panel aside-card guidance-card">
               <div class="aside-icon-bubble">
                 <component
-                  :is="isResume ? FileText : mode === 'project' ? Layers : Timer"
+                  :is="isResume ? FileText : Layers"
                   :size="26"
                 />
               </div>
@@ -484,11 +527,12 @@ async function predict() {
                   </div>
                   <div class="qcard-action">
                     <button
-                      class="btn btn-primary btn-sm practice-btn"
+                      class="btn btn-ink btn-sm practice-btn"
                       :disabled="busy"
-                      @click="start(prediction.id, q.id)"
+                      :data-start-single="q.id"
+                      @click="startSingle(prediction.id, q.id)"
                     >
-                      <span>练习这道题</span>
+                      <span>开始单题模拟</span>
                       <ArrowRight :size="14" class="btn-arrow" />
                     </button>
                   </div>
@@ -733,6 +777,7 @@ async function predict() {
 .form-section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .jd-select-wrapper { margin-bottom: 10px; }
 .submit-btn { width: 100%; min-height: 48px; margin-top: 8px; border-radius: 15px; font-size: 15px; }
+.secondary-submit-link { margin-top: 10px; min-height: 44px; border-radius: 14px; }
 
 .aside-card {
   padding: 22px 24px;

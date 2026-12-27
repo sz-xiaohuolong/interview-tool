@@ -44,6 +44,7 @@ public final class AgentPracticePlanner {
   }
 
   public void configure(ObjectNode session, JsonNode request, ObjectNode input) {
+    if (Set.of("PROJECT", "SINGLE").contains(session.path("sessionType").asText())) return;
     var body = request.deepCopy();
     if (!body.isObject()) throw ApiException.bad("练习配置必须为对象");
     var normalized = (ObjectNode) body;
@@ -70,6 +71,7 @@ public final class AgentPracticePlanner {
   }
 
   public ObjectNode plan(ObjectNode session, JsonNode analysis) {
+    if (Set.of("PROJECT", "SINGLE").contains(session.path("sessionType").asText())) return null;
     if (!isAgentRole(session.path("role").asText())) return null;
     var body = session.deepCopy();
     if (session.path("input").has("totalQuestions")) body.set("totalQuestions", session.path("input").path("totalQuestions").deepCopy());

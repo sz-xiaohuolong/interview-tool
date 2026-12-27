@@ -3,6 +3,7 @@ package cn.interview.service.training;
 import cn.interview.client.training.ModelTask;
 import cn.interview.common.ContentHash;
 import cn.interview.exception.RecoveryException;
+import cn.interview.mapper.InterviewSessionStore;
 import cn.interview.mapper.TrainingStore;
 import cn.interview.common.CreationResult;
 import cn.interview.task.ModelTaskHandler;
@@ -12,17 +13,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.*;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import static cn.interview.common.Models.*;
 
 @Service
 public class PracticeService implements ModelTaskHandler {
-    final TrainingStore db;final OperationService ops;final ModelTaskRunner runner;
-    PracticeService(TrainingStore db,OperationService ops,ModelTaskRunner runner){this.db=db;this.ops=ops;this.runner=runner;}
+    final TrainingStore db;final OperationService ops;final ModelTaskRunner runner;final ObjectProvider<InterviewSessionStore> interviews;
+    PracticeService(TrainingStore db,OperationService ops,ModelTaskRunner runner,ObjectProvider<InterviewSessionStore> interviews){this.db=db;this.ops=ops;this.runner=runner;this.interviews=interviews;}
     static String text(JsonNode body,String key,int limit,boolean required){JsonNode value=body.path(key);if(!value.isTextual()||value.asText().length()>limit||required&&value.asText().isBlank())throw RecoveryException.invalid(key+" 必须是"+(required?"非空":"允许为空的")+"文本，最多"+limit+"字符");return value.asText();}
     public CreationResult create(JsonNode body){return ops.create("PRACTICE_CASE","LOCAL_USER",body,()->{
         String kind=choice(required(body,"sourceKind",20),"SESSION","STORY");if(kind.equals("STORY"))return storyCase(body);
+        String sessionKind=choice(optional(body,"sourceSessionKind","SESSION",20),"SESSION","V3");
+        if(sessionKind.equals("V3"))return interviewCase(body);
         String sid=required(body,"sourceId",100),mid=required(body,"messageId",100);var source=db.database().session(sid);var messages=source.path("messages");int position=-1;
         for(int i=0;i<messages.size();i++)if(messages.get(i).path("id").asText().equals(mid))position=i;
         if(position<0||position+1>=messages.size()||!messages.get(position).path("role").asText().equals("ASSISTANT")||!messages.get(position+1).path("role").asText().equals("USER"))throw RecoveryException.invalid("请选择已有独立回答的主问题或追问");
@@ -38,6 +42,45 @@ public class PracticeService implements ModelTaskHandler {
         db.insert("v2_practice_cases",row);
         var original=db.object().put("caseId",row.path("id").asText()).put("ordinal",0).put("kind","ORIGINAL_SNAPSHOT").put("status","IMPORTED").put("answerText",messages.get(position+1).path("content").asText()).put("protocolStatus","UNKNOWN").put("effectiveExposure","UNKNOWN").put("mock",row.path("mock").asBoolean());original.putNull("submittedAt");original.putNull("evaluation");db.insert("v2_practice_attempts",original);return row;
     }).map(this::visibleCase);}
+    ObjectNode interviewCase(JsonNode body){
+        String sid=required(body,"sourceId",100),mid=required(body,"messageId",100);
+        var store=interviews.getIfAvailable();if(store==null)throw RecoveryException.invalid("当前运行环境没有综合面试存储模块");
+        var source=store.get(sid);if(source.hasNonNull("deletedAt"))throw RecoveryException.missing("面试不存在或已删除");
+        if(!body.hasNonNull("revisedFromCaseId")){
+            for(String existingId:db.ids("v2_practice_cases","source_id",sid)){
+                var existing=db.get("v2_practice_cases",existingId);
+                if(existing.path("sourceSessionKind").asText().equals("V3")&&existing.path("contextOrigin").asText().equals("INTERVIEW_QUESTION")&&existing.path("messageId").asText().equals(mid))return existing;
+            }
+        }
+        var messages=source.path("messages");int position=-1;
+        for(int i=0;i<messages.size();i++)if(messages.get(i).path("id").asText().equals(mid))position=i;
+        if(position<0||position+1>=messages.size()||!messages.get(position).path("role").asText().equals("ASSISTANT")||!messages.get(position+1).path("role").asText().equals("USER"))throw RecoveryException.invalid("请选择已有独立回答的主问题或追问");
+        var question=messages.get(position);var answer=messages.get(position+1);
+        String qid=question.path("questionId").asText();
+        if(!qid.isBlank()&&!answer.path("questionId").asText().equals(qid))throw RecoveryException.invalid("请选择已有独立回答的主问题或追问");
+        String root=question.path("rootQuestionId").asText(qid);
+        var prior=db.array();
+        for(int i=Math.max(0,position-4);i<position;i++){
+            var m=messages.get(i);
+            String mRoot=m.path("rootQuestionId").asText(m.path("questionId").asText());
+            if(!root.isBlank()&&root.equals(mRoot))prior.add(m.deepCopy());
+        }
+        var ctx=db.object().put("role",source.path("role").asText()).put("level",source.path("level").asText()).put("questionId",qid);
+        boolean ready=source.path("status").asText().equals("REPORT_READY");
+        if(ready){
+            for(JsonNode f:source.path("report").path("findings"))if(f.path("questionId").asText().equals(qid)){ctx.set("finding",f.deepCopy());break;}
+        }
+        String contextText=ctx.toString();
+        var row=db.object().put("familyId",id()).put("caseVersion",1).put("sourceKind","SESSION").put("sourceSessionKind","V3").put("sourceId",sid).put("sourceQuestionId",qid).put("messageId",mid).put("questionIndex",-1)
+            .put("question",question.path("content").asText()).put("context",contextText).put("contextOrigin","INTERVIEW_QUESTION").put("contextTruncated",source.path("contextTruncated").asBoolean())
+            .put("mock",source.path("mock").asBoolean()).put("analysisExposure",ready?"PROVIDED":"UNKNOWN").put("originalExposure","UNKNOWN");
+        row.set("priorDialogue",prior);row.set("rubric",rubric());row.put("questionHash",db.hash(question.path("content")));var contextObj=db.object().put("text",contextText);contextObj.set("priorDialogue",prior);row.put("contextHash",db.hash(contextObj)).put("rubricHash",db.hash(row.path("rubric")));
+        row.set("initialProtocol",runner.protocol(ModelTask.PRACTICE_EVALUATOR));
+        if(body.hasNonNull("revisedFromCaseId")){var priorCase=db.get("v2_practice_cases",required(body,"revisedFromCaseId",100));row.put("familyId",priorCase.path("familyId").asText());row.put("caseVersion",db.latestPracticeCaseVersion(priorCase.path("familyId").asText())+1);}
+        db.insert("v2_practice_cases",row);
+        var original=db.object().put("caseId",row.path("id").asText()).put("ordinal",0).put("kind","ORIGINAL_SNAPSHOT").put("status","IMPORTED").put("answerText",answer.path("content").asText()).put("protocolStatus","UNKNOWN").put("effectiveExposure","UNKNOWN").put("mock",row.path("mock").asBoolean());original.putNull("submittedAt");original.putNull("evaluation");db.insert("v2_practice_attempts",original);
+        return row;
+    }
     ObjectNode storyCase(JsonNode body){
         String storyId=required(body,"sourceId",100),vid=required(body,"storyVersionId",100),template=required(body,"questionTemplateId",50);var story=db.get("v2_stories",storyId);var version=db.get("v2_story_versions",vid);
         if(story.path("status").asText().equals("ARCHIVED")||!version.path("storyId").asText().equals(storyId)||!version.path("status").asText().equals("CONFIRMED"))throw RecoveryException.conflict("V2_SOURCE_NOT_READY","请选择未归档故事中的已确认版本");
@@ -68,7 +111,6 @@ public class PracticeService implements ModelTaskHandler {
         ((ObjectNode)item).remove(List.of("context","priorDialogue","referenceAnalysis","initialProtocol","generationProtocol","mainProject","checkpointSnapshot","rubric"));
         var latest=db.latestAttemptSummary(item.path("id").asText());if(latest!=null)((ObjectNode)item).set("latestAttempt",latest);
     }return page;}
-    public ObjectNode reveal(String id,JsonNode body){return ops.write("CASE_REVEAL",id,body,()->{var c=db.get("v2_practice_cases",id);db.expect(c,body);String kind=choice(required(body,"revealKind",30),"SOURCE_ANALYSIS","TEMPLATE_GUIDE");c.put("analysisExposure","PROVIDED");c.withArray("exposureEvents").addObject().put("kind",kind).put("at",now());db.save("v2_practice_cases",c,c.path("revision").asInt());var result=db.object().put("id",id).put("provided",true);result.set("content",kind.equals("SOURCE_ANALYSIS")?c.path("referenceAnalysis"):c.path("rubric"));return result;});}
     public ObjectNode attempts(String id,String cursor,int limit){db.get("v2_practice_cases",id);limit=Math.max(1,Math.min(100,limit));int ordinal=-1;
         if(cursor!=null&&!cursor.isBlank())try{ordinal=Integer.parseInt(cursor);if(ordinal<0)throw new NumberFormatException();}catch(NumberFormatException e){throw RecoveryException.invalid("作答游标无效，请返回第一页");}
         var ids=db.attemptIdsAfter(id,ordinal,limit+1);var page=db.object();var list=page.putArray("items");for(String aid:ids.subList(0,Math.min(limit,ids.size())))list.add(view(db.get("v2_practice_attempts",aid)));page.putNull("nextCursor");if(ids.size()>limit)page.put("nextCursor",list.get(list.size()-1).path("ordinal").asText());return page;}
@@ -90,38 +132,24 @@ public class PracticeService implements ModelTaskHandler {
     void checkMode(JsonNode c){if(c.path("mock").asBoolean()!=runner.isMock())throw RecoveryException.conflict("V2_MODEL_MODE_CHANGED","来源与当前 Mock 模式不同，请使用对应模式。");}
     ObjectNode view(ObjectNode a){var out=a.deepCopy();if(a.hasNonNull("primaryGroupId")){var group=db.get("v2_practice_evaluation_groups",a.path("primaryGroupId").asText());out.set("evaluation",groupView(group));}return out;}
     ObjectNode groupView(ObjectNode group){var out=group.deepCopy();if(out.has("protocol"))out.set("protocol",runner.publicProtocol(out.path("protocol")));return out;}
-    public CreationResult newGroup(String cid,JsonNode body){return runner.runCreated(ModelTask.PRACTICE_EVALUATOR,"EVALUATION_GROUP",cid,body,()->{
-        var c=db.get("v2_practice_cases",cid);checkMode(c);var a=db.get("v2_practice_attempts",required(body,"attemptId",100));
-        if(!a.path("caseId").asText().equals(cid)||!a.path("kind").asText().equals("NEW_ANSWER")||!Set.of("READY","FAILED","INTERRUPTED").contains(a.path("status").asText()))throw RecoveryException.invalid("请选择该案例已封存的新回答；旧原答只允许双侧配对重评");
-        var row=db.object().put("caseId",cid).put("status","RUNNING");row.putArray("attemptIds").add(a.path("id").asText());db.insert("v2_practice_evaluation_groups",row);return new ModelTaskRunner.Work("v2_practice_evaluation_groups",row,evaluationInput(c,a));
-    }).map(this::groupView);}
-    ObjectNode selectedGroup(JsonNode body,String side,JsonNode a){String key=side+"EvaluationGroupId";String gid=body.hasNonNull(key)?required(body,key,100):a.path("primaryGroupId").asText();if(gid.isBlank())return null;var group=db.get("v2_practice_evaluation_groups",gid);if(!group.path("status").asText().equals("READY")||!ReviewService.contains(group.path("attemptIds"),a.path("id").asText()))throw RecoveryException.invalid("所选评估组尚未就绪或不属于该回答");return group;}
     public CreationResult compare(JsonNode body){
-        String mode=choice(required(body,"mode",30),"COMPARE","REEVALUATE_PAIR");String kind=mode.equals("COMPARE")?"PRACTICE_COMPARE":"PRACTICE_PAIR";var prior=ops.replay(kind,"LOCAL_USER",body);if(prior!=null)return new CreationResult(prior.has("resourceTable")?comparisonView(runner.result(prior)):(ObjectNode)prior.path("result").deepCopy(),false);
+        choice(optional(body,"mode","REEVALUATE_PAIR",30),"REEVALUATE_PAIR");String kind="PRACTICE_PAIR";var prior=ops.replay(kind,"LOCAL_USER",body);if(prior!=null)return new CreationResult(prior.has("resourceTable")?comparisonView(runner.result(prior)):(ObjectNode)prior.path("result").deepCopy(),false);
         String left=required(body,"leftAttemptId",100),right=required(body,"rightAttemptId",100);if(left.equals(right))throw RecoveryException.invalid("请选择两次不同的独立作答");
         var l=db.get("v2_practice_attempts",left);var r=db.get("v2_practice_attempts",right);for(JsonNode a:List.of(l,r))if(!Set.of("READY","IMPORTED","FAILED","INTERRUPTED").contains(a.path("status").asText()))throw RecoveryException.invalid("请选择已封存的两段原文");
         var lc=db.get("v2_practice_cases",l.path("caseId").asText());var rc=db.get("v2_practice_cases",r.path("caseId").asText());
         if(lc.path("mock").asBoolean()!=rc.path("mock").asBoolean())throw RecoveryException.conflict("V2_MODEL_MODE_CHANGED","Mock 与真实记录不能合并或比较");
-        String comparability="SAME_PROTOCOL";var lg=mode.equals("COMPARE")?selectedGroup(body,"left",l):null;var rg=mode.equals("COMPARE")?selectedGroup(body,"right",r):null;
-        if(!l.path("caseId").asText().equals(r.path("caseId").asText())||!lc.path("questionHash").asText().equals(rc.path("questionHash").asText())||!lc.path("contextHash").asText().equals(rc.path("contextHash").asText()))comparability="DIFFERENT_CONTEXT";
-        else if(lg==null||rg==null||protocolKey(lg.path("protocol")).equals("UNKNOWN")||protocolKey(rg.path("protocol")).equals("UNKNOWN")||!protocolKey(lg.path("protocol")).equals(protocolKey(rg.path("protocol"))))comparability="TEXT_ONLY";
-        final String comparisonType=comparability;
-        if(comparability.equals("DIFFERENT_CONTEXT")||mode.equals("COMPARE")&&comparability.equals("TEXT_ONLY")){
-            if(mode.equals("REEVALUATE_PAIR"))throw RecoveryException.conflict("V2_DIFFERENT_CONTEXT","题目或上下文不同，不能重评为进步");
-            return ops.create(kind,"LOCAL_USER",body,()->db.insert("v2_practice_comparisons",comparisonRow(l,r,comparisonType).put("status",comparisonType)));
-        }
-        checkMode(lc);ModelTask task=mode.equals("REEVALUATE_PAIR")?ModelTask.PRACTICE_PAIR_EVALUATOR:ModelTask.PRACTICE_COMPARE;
-        var result=runner.runCreated(task,kind,"LOCAL_USER",body,()->{
-            var row=comparisonRow(l,r,mode.equals("REEVALUATE_PAIR")?"SAME_PROTOCOL":comparisonType).put("status","RUNNING");if(lg!=null)row.put("leftEvaluationGroupId",lg.path("id").asText());if(rg!=null)row.put("rightEvaluationGroupId",rg.path("id").asText());
-            if(task==ModelTask.PRACTICE_PAIR_EVALUATOR){var group=db.object().put("caseId",lc.path("id").asText()).put("status","RUNNING");group.putArray("attemptIds").add(left).add(right);db.insert("v2_practice_evaluation_groups",group);row.put("pairedGroupId",group.path("id").asText());}
-            db.insert("v2_practice_comparisons",row);var input=db.object().put("question",lc.path("question").asText()).put("leftAnswer",l.path("answerText").asText()).put("rightAnswer",r.path("answerText").asText()).put("leftSnapshotId","left:"+left).put("rightSnapshotId","right:"+right);input.set("rubric",lc.path("rubric").deepCopy());input.set("priorDialogue",lc.path("priorDialogue").deepCopy());var snapshots=input.putArray("snapshots");snapshot(snapshots,input.path("leftSnapshotId").asText(),l.path("answerText").asText(),"ANSWER");snapshot(snapshots,input.path("rightSnapshotId").asText(),r.path("answerText").asText(),"ANSWER");snapshot(snapshots,"context",lc.path("context").asText(),"CONTEXT");if(lg!=null)input.set("leftEvaluation",groupEvaluation(lg,left));if(rg!=null)input.set("rightEvaluation",groupEvaluation(rg,right));return new ModelTaskRunner.Work("v2_practice_comparisons",row,input);
+        if(!l.path("caseId").asText().equals(r.path("caseId").asText())||!lc.path("questionHash").asText().equals(rc.path("questionHash").asText())||!lc.path("contextHash").asText().equals(rc.path("contextHash").asText()))
+            throw RecoveryException.conflict("V2_DIFFERENT_CONTEXT","题目或上下文不同，不能重评为进步");
+        checkMode(lc);
+        var result=runner.runCreated(ModelTask.PRACTICE_PAIR_EVALUATOR,kind,"LOCAL_USER",body,()->{
+            var row=comparisonRow(l,r,"SAME_PROTOCOL").put("status","RUNNING");
+            var group=db.object().put("caseId",lc.path("id").asText()).put("status","RUNNING");group.putArray("attemptIds").add(left).add(right);db.insert("v2_practice_evaluation_groups",group);row.put("pairedGroupId",group.path("id").asText());
+            db.insert("v2_practice_comparisons",row);var input=db.object().put("question",lc.path("question").asText()).put("leftAnswer",l.path("answerText").asText()).put("rightAnswer",r.path("answerText").asText()).put("leftSnapshotId","left:"+left).put("rightSnapshotId","right:"+right);input.set("rubric",lc.path("rubric").deepCopy());input.set("priorDialogue",lc.path("priorDialogue").deepCopy());var snapshots=input.putArray("snapshots");snapshot(snapshots,input.path("leftSnapshotId").asText(),l.path("answerText").asText(),"ANSWER");snapshot(snapshots,input.path("rightSnapshotId").asText(),r.path("answerText").asText(),"ANSWER");snapshot(snapshots,"context",lc.path("context").asText(),"CONTEXT");return new ModelTaskRunner.Work("v2_practice_comparisons",row,input);
         });return result.map(this::comparisonView);
     }
-    JsonNode groupEvaluation(JsonNode group,String aid){if(group.path("result").has("checks"))return group.path("result");return group.path("attemptIds").path(0).asText().equals(aid)?group.path("result").path("leftEvaluation"):group.path("result").path("rightEvaluation");}
-    String protocolKey(JsonNode protocol){if(!protocol.isObject())return "UNKNOWN";for(String field:List.of("rubricVersion","promptHash","outputSchemaVersion","providerIdentity","requestedModel"))if(!protocol.path(field).isTextual()||protocol.path(field).asText().isBlank()||protocol.path(field).asText().equals("UNKNOWN"))return "UNKNOWN";if(!protocol.path("parameters").isObject()||!protocol.path("mock").isBoolean())return "UNKNOWN";var p=((ObjectNode)protocol).deepCopy();p.remove(List.of("startedAt","finishedAt","finishReason","systemFingerprint","promptText"));return db.hash(p);}
     ObjectNode comparisonRow(JsonNode l,JsonNode r,String type){var row=db.object().put("caseId",l.path("caseId").asText()).put("leftAttemptId",l.path("id").asText()).put("rightAttemptId",r.path("id").asText()).put("comparability",type).put("scopeNotice","仅比较这两段文本在所示规则下的变化；辅助或未知暴露不能证明独立掌握，服务端可见参数不能排除供应商内部更新。");row.putObject("exposure").put("left",l.path("effectiveExposure").asText("UNKNOWN")).put("right",r.path("effectiveExposure").asText("UNKNOWN"));return row;}
     ObjectNode comparisonView(ObjectNode row){var out=row.deepCopy();out.put("leftAnswer",db.get("v2_practice_attempts",row.path("leftAttemptId").asText()).path("answerText").asText());out.put("rightAnswer",db.get("v2_practice_attempts",row.path("rightAttemptId").asText()).path("answerText").asText());if(out.has("protocol"))out.set("protocol",runner.publicProtocol(out.path("protocol")));return out;}
-    public boolean supports(ModelTask task){return Set.of(ModelTask.PRACTICE_EVALUATOR,ModelTask.PRACTICE_COMPARE,ModelTask.PRACTICE_PAIR_EVALUATOR).contains(task);}
+    public boolean supports(ModelTask task){return Set.of(ModelTask.PRACTICE_EVALUATOR,ModelTask.PRACTICE_PAIR_EVALUATOR).contains(task);}
     public void running(ObjectNode row,ObjectNode op){row.put("status","RUNNING");row.set("protocol",op.path("protocol").deepCopy());
         if(row.has("initialAttemptId")){var a=db.get("v2_practice_attempts",row.path("initialAttemptId").asText());if(!a.path("status").asText().equals("EVALUATING")){a.put("status","EVALUATING");db.save("v2_practice_attempts",a,a.path("revision").asInt());}}
         if(row.has("pairedGroupId")){var g=db.get("v2_practice_evaluation_groups",row.path("pairedGroupId").asText());g.put("status","RUNNING").put("operationId",op.path("id").asText());g.set("protocol",op.path("protocol").deepCopy());db.save("v2_practice_evaluation_groups",g,g.path("revision").asInt());}
@@ -137,16 +165,9 @@ public class PracticeService implements ModelTaskHandler {
 
     public ObjectNode getCase(String id) {return visibleCase(db.get("v2_practice_cases",id));}
 
-    public ObjectNode recentAttempts(String id) {db.get("v2_practice_cases",id);var ids=db.recentAttemptIds(id);var out=db.object();var items=out.putArray("items");for(int i=ids.size()-1;i>=0;i--)items.add(view(db.get("v2_practice_attempts",ids.get(i))));return out;}
-
     public ObjectNode getAttempt(String id) {return view(db.get("v2_practice_attempts",id));}
-
-    public ObjectNode groups(String id,String cursor,int limit) {var page=db.page("v2_practice_evaluation_groups",cursor,limit,null,"case_id",id);page.path("items").forEach(g->((com.fasterxml.jackson.databind.node.ObjectNode)g).remove(java.util.List.of("protocol","result")));return page;}
-
-    public ObjectNode getGroup(String id) {return groupView(db.get("v2_practice_evaluation_groups",id));}
 
     public ObjectNode getComparison(String id) {return comparisonView(db.get("v2_practice_comparisons",id));}
 
     public ObjectNode comparisons(String cursor,int limit,String caseId) {var page=db.page("v2_practice_comparisons",cursor,limit,null,caseId==null?null:"case_id",caseId);page.path("items").forEach(g->((com.fasterxml.jackson.databind.node.ObjectNode)g).remove(java.util.List.of("protocol","result")));return page;}
-
 }

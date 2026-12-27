@@ -48,18 +48,17 @@ public class FocusedInterviewModelClient {
     }
 
     public ObjectNode call(String task, ObjectNode input) {
+        if (!"predictor".equals(task)) throw ApiException.bad("不支持的模型任务");
         var settings = connection();
-        String provider = settings.provider(), baseUrl = settings.baseUrl(), key = settings.apiKey(), model = settings.model(), reasoningEffort = settings.effort(task.equals("interviewer") && settings.preset().equals("DEEPSEEK"));
+        String provider = settings.provider(), key = settings.apiKey(), model = settings.model();
         if (settings.isMock()) return mock.generate(task, input);
         if (!"openai".equals(provider))
             throw new ApiException(503, "MODEL_NOT_CONFIGURED", "LLM_PROVIDER 必须为 openai 或显式测试用 mock");
         if (key.isBlank() || model.isBlank())
             throw new ApiException(503, "MODEL_NOT_CONFIGURED", "模型尚未配置，请点击右上角设置服务地址、API Key 和模型 ID");
         try {
-            String prompt = new ClassPathResource("prompts/focused/" + task + ".txt").getContentAsString(StandardCharsets.UTF_8);
-            if(!input.path("sourceCode").path("evidence").isEmpty())prompt += new ClassPathResource("prompts/source-evidence.txt").getContentAsString(StandardCharsets.UTF_8);
-            var response = transport.exchange(settings, prompt, input, task.equals("evaluator") ? 6500 : 4500,
-                    timeout, task.equals("interviewer") && settings.preset().equals("DEEPSEEK"), usage -> {});
+            String prompt = new ClassPathResource("prompts/focused/predictor.txt").getContentAsString(StandardCharsets.UTF_8);
+            var response = transport.exchange(settings, prompt, input, 4500, timeout, false, usage -> {});
             if (response.text() == null) throw ApiException.model("模型未返回有效的文本 JSON，请检查服务的结构化输出支持");
             String text = response.text().strip();
             if (text.startsWith("```")) {

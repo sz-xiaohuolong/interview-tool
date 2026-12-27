@@ -17,8 +17,7 @@ afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); docu
 async function open(path: string, trainingEnabled = true) {
   const placeholder = defineComponent({ setup: () => () => h('div', '合成页面') })
   const paths = ['/', '/configure/:mode', '/sessions/:id', '/interviews', '/interviews/:id', '/interview-v3', '/interview-v3/:id', '/materials', '/job-search', '/job-applications', '/history', '/reports/:id', '/history/:id/replay', '/history/interviews/:id/replay',
-    ...(trainingEnabled ? ['/review', '/review/:id', '/skills', '/practice', '/practice/:id', '/jd-diagnostics',
-      '/jd-diagnostics/:id', '/sprints/:id', '/stories', '/stories/:id', '/design-practice', '/design-practice/:id'] : [])]
+    ...(trainingEnabled ? ['/review', '/review/:id', '/practice', '/practice/:id', '/stories', '/stories/:id'] : [])]
   const router = createRouter({ history: createMemoryHistory(), routes: paths.map(path => ({ path, component: placeholder })) })
   await router.push(path)
   await router.isReady()
@@ -52,15 +51,13 @@ it.each([
 })
 
 it.each([
-  ['/review', '错题重练'], ['/review/item-1', '错题重练'], ['/skills', '能力看板'],
+  ['/review', '错题重练'], ['/review/item-1', '错题重练'],
   ['/practice', '错题重练'], ['/practice/case-1', '错题重练'],
-  ['/jd-diagnostics', '岗位诊断'], ['/jd-diagnostics/diagnosis-1', '岗位诊断'], ['/sprints/sprint-1', '岗位诊断'],
   ['/stories', '项目经历'], ['/stories/story-1', '项目经历'],
-  ['/design-practice', '系统设计'], ['/design-practice/design-1', '系统设计'],
 ])('直接打开 %s 同时标明专项模块和当前工具', async (path, tool) => {
   const { wrapper } = await open(path)
   expect(wrapper.findAll('nav[aria-label="主导航"] a[aria-current="page"]').map(link => link.text())).toEqual(['专项训练'])
-  expect(wrapper.findAll('nav[aria-label="持续训练"] a[aria-current="page"]').map(link => link.text())).toEqual(['错题重练', '项目经历'].includes(tool) ? [tool] : [])
+  expect(wrapper.findAll('nav[aria-label="持续训练"] a[aria-current="page"]').map(link => link.text())).toEqual([tool])
   expect(wrapper.find('nav[aria-label="当前位置"]').text()).toContain(tool)
 })
 
@@ -99,6 +96,27 @@ it('专项训练 关闭时保留快速与综合两项面试入口，不暴露专
   expect(wrapper.find('nav[aria-label="持续训练"]').exists()).toBe(false)
 })
 
+it.each([
+  ['PROJECT', '项目深挖', '面试工作台'],
+  ['SINGLE', '押题单题', '单题模拟'],
+])('直接恢复 %s 会话后，归属综合面试并在面包屑显示对应标签', async (sessionType, label, step) => {
+  const original = vi.mocked(request).getMockImplementation()!
+  vi.mocked(request).mockImplementation(async (url: string) => {
+    if (url === '/interviews/typed-session') return { id: 'typed-session', sessionType, status: 'IN_PROGRESS', phase: '', revision: 1, role: 'Java 后端工程师', level: 'JUNIOR', plannedQuestionCount: sessionType === 'SINGLE' ? 1 : 5, mock: true, createdAt: '2026-10-19T00:00:00Z', messages: [{ id: 'q', questionId: 'q1', role: 'ASSISTANT', content: '请介绍你的实现方案。' }], warnings: [], sources: [], allowedActions: ['answers', 'finish'] } as any
+    if (url === '/health') return { provider: 'mock', configured: true } as any
+    throw new Error(`出现未约定请求：${url}`)
+  })
+  try {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/interviews/:id', component: InterviewSession }, ...['/', '/configure/quick', '/configure/project', '/configure/resume', '/interviews', '/history', '/materials'].map(path => ({ path, component: { template: '<div />' } }))] })
+    await router.push('/interviews/typed-session'); await router.isReady()
+    const wrapper = mount(App, { props: { trainingEnabled: false }, global: { plugins: [router] } }); wrappers.push(wrapper)
+    await flushPromises()
+    expect(wrapper.get('nav[aria-label="主导航"] a[aria-current="page"]').text()).toBe('综合面试')
+    expect(wrapper.get('nav[aria-label="当前位置"]').text()).toContain(label)
+    expect(wrapper.get('nav[aria-label="当前位置"]').text()).toContain(step)
+  } finally { vi.mocked(request).mockImplementation(original) }
+})
+
 it('直接恢复快速会话后，主导航和面包屑按实际会话类型归属', async () => {
   const original = vi.mocked(request).getMockImplementation()!
   vi.mocked(request).mockImplementation(async (url: string) => {
@@ -120,9 +138,9 @@ it('专项只展示错题重练与项目经历，原题地址归属同一入口'
   const { wrapper, router } = await open('/practice/case-1')
   expect(wrapper.findAll('nav[aria-label="持续训练"] a').map(a => a.text())).toEqual(['错题重练', '项目经历'])
   expect(wrapper.get('nav[aria-label="持续训练"] a[aria-current="page"]').text()).toBe('错题重练')
-  await router.push('/skills'); await flushPromises()
+  await router.push('/stories'); await flushPromises()
   expect(wrapper.findAll('nav[aria-label="持续训练"] a').map(a => a.text())).toEqual(['错题重练', '项目经历'])
-  expect(wrapper.get('nav[aria-label="当前位置"]').text()).toContain('能力看板')
+  expect(wrapper.get('nav[aria-label="当前位置"]').text()).toContain('项目经历')
 })
 
 it('棱面顶栏主导航、可访问名称、模型配置入口与命令面板可用', async () => {
