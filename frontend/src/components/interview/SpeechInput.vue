@@ -210,11 +210,18 @@ defineExpose({ cancel, stopAndKeepDraft })
   </div>
 </template>
 <style scoped>
-.variant-default { display: grid; justify-items: start; gap: 6px; margin-top: 12px; }
+.variant-default { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
 .variant-default p { margin: 0; }
-.speech-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.speech-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
 
-/* Apple 极简语音按钮风格 */
+/* 棱面极简语音按钮风格（兼容日光与暗色面试间双主题） */
 .variant-apple {
   display: inline-flex;
   align-items: center;
@@ -227,55 +234,73 @@ defineExpose({ cancel, stopAndKeepDraft })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #64748b;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--ink-2);
   cursor: pointer;
   padding: 0;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.18s var(--ease-ui), background 0.18s var(--ease-ui), color 0.18s var(--ease-ui), border-color 0.18s var(--ease-ui), box-shadow 0.2s var(--ease-ui);
   position: relative;
 }
 
 .apple-mic-btn:hover:not(:disabled) {
-  background: #f1f5f9;
-  color: #0f172a;
-  transform: scale(1.05);
+  background: rgba(70, 163, 228, 0.12);
+  border-color: rgba(70, 163, 228, 0.35);
+  color: var(--ink);
+  transform: scale(1.04);
+}
+
+:global(:root[data-theme="room"]) .apple-mic-btn {
+  border-color: rgba(210, 228, 244, 0.14);
+  background: rgba(210, 228, 244, 0.08);
+  color: var(--ink-2);
+}
+
+:global(:root[data-theme="room"]) .apple-mic-btn:hover:not(:disabled) {
+  background: rgba(210, 228, 244, 0.16);
+  border-color: rgba(210, 228, 244, 0.32);
+  color: var(--ink);
 }
 
 .apple-mic-btn:focus-visible {
-  outline: 2px solid #f59e0b;
+  outline: 2px solid var(--f3);
   outline-offset: 2px;
 }
 
 .apple-mic-btn:disabled,
 .apple-mic-btn.is-disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   cursor: not-allowed;
-  background: transparent;
 }
 
 .apple-mic-svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
 }
 
-/* 听写中动态呼吸光晕 (Apple Siri 风格) */
+/* 听写中动态呼吸光晕 */
 .apple-mic-btn.is-listening {
-  background: #fef2f2;
-  color: #ef4444;
-  border-color: #fecaca;
+  background: rgba(213, 56, 47, 0.14);
+  color: #e2463d;
+  border-color: rgba(213, 56, 47, 0.42);
   animation: apple-mic-pulse 1.6s infinite ease-in-out;
+}
+
+:global(:root[data-theme="room"]) .apple-mic-btn.is-listening {
+  background: rgba(239, 83, 74, 0.22);
+  color: #ff9a91;
+  border-color: rgba(255, 139, 128, 0.55);
 }
 
 @keyframes apple-mic-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+    box-shadow: 0 0 0 0 rgba(213, 56, 47, 0.38);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 7px rgba(213, 56, 47, 0);
   }
 }
 
@@ -290,7 +315,7 @@ defineExpose({ cancel, stopAndKeepDraft })
 .apple-wave {
   width: 2.5px;
   border-radius: 9999px;
-  background: #ef4444;
+  background: currentColor;
   animation: apple-wave-bounce 0.9s infinite ease-in-out;
 }
 
@@ -306,8 +331,8 @@ defineExpose({ cancel, stopAndKeepDraft })
 .apple-mic-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid #e2e8f0;
-  border-top-color: #f59e0b;
+  border: 2px solid rgba(132, 145, 157, 0.35);
+  border-top-color: var(--f3);
   border-radius: 50%;
   animation: apple-spin 0.8s linear infinite;
 }
@@ -318,24 +343,28 @@ defineExpose({ cancel, stopAndKeepDraft })
 
 .apple-status-toast {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + 12px);
   right: 0;
-  max-width: 360px;
-  background: #0f172a;
-  color: #ffffff;
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 6px 14px;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  max-width: min(380px, 76vw);
+  background: rgba(20, 26, 33, 0.94);
+  color: #eef3f7;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  line-height: 1.55;
+  padding: 8px 14px;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(18px);
   pointer-events: none;
   z-index: 50;
-  white-space: nowrap;
-  animation: toast-fade 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  animation: toast-fade 0.2s var(--ease-ui);
 }
 
 .apple-status-toast.is-notice {
-  background: #dc2626;
+  background: rgba(168, 36, 30, 0.94);
+  border-color: rgba(255, 154, 145, 0.32);
 }
 
 @keyframes toast-fade {

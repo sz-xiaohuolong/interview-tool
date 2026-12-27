@@ -11,6 +11,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/mona-sans": "^6.0.1",
+    "@fontsource/monaspace-neon": "^6.0.0",
     "clsx": "^2.1.1",
     "lucide-vue-next": "^1.0.0",
     "reka-ui": "^2.5.1",

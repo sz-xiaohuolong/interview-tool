@@ -77,48 +77,97 @@ watch(() => JSON.stringify(props.sources.map(source => source.id)), revealSource
 </template>
 
 <style scoped>
-.interview-sources { min-width: 0; margin-top: 16px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
-.interview-sources-disclosure { border: 1px solid var(--border-subtle); border-radius: var(--radius-panel); background: var(--surface); }
+.interview-sources { min-width: 0; margin-top: 16px; }
+.interview-sources-disclosure {
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(252, 254, 255, 0.62));
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--line), 0 14px 30px -22px rgba(30, 52, 72, 0.22);
+  backdrop-filter: blur(18px) saturate(1.2);
+  overflow: hidden;
+}
+:global(:root[data-theme="room"]) .interview-sources-disclosure {
+  background: linear-gradient(180deg, rgba(27, 35, 43, 0.78), rgba(17, 23, 29, 0.86));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(200, 222, 240, 0.07), 0 24px 44px -26px #000;
+}
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-control); }
-.interview-sources-summary { padding: 12px 16px; min-height: 44px; border-radius: var(--radius-panel); transition: background-color var(--duration-ui) var(--ease-ui); }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--f3); outline-offset: 2px; border-radius: 10px; }
+.interview-sources-summary {
+  padding: 12px 16px;
+  min-height: 44px;
+  border-radius: 18px;
+  color: var(--ink);
+  transition: background-color var(--duration-ui) var(--ease-ui);
+}
 .interview-sources-summary:hover { background: var(--surface-soft); }
-.interview-sources-summary h2 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 12px; font-weight: 600; line-height: 1.6; letter-spacing: -.02em; }
-.interview-sources-heading { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
-.interview-sources-count { color: var(--text-secondary); font-size: 12px; font-weight: 400; letter-spacing: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.interview-sources-toggle { color: var(--accent); font-size: 12px; font-weight: 500; letter-spacing: normal; white-space: nowrap; }
-.interview-sources-caret, .interview-source-caret { width: 16px; height: 16px; flex-shrink: 0; transition: transform var(--duration-ui) var(--ease-ui); }
+.interview-sources-summary h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.interview-sources-heading { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.interview-sources-count { color: var(--ink-2); font-size: 12px; font-weight: 500; letter-spacing: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.interview-sources-toggle { color: var(--accent); font-size: 12px; font-weight: 550; letter-spacing: normal; white-space: nowrap; }
+.interview-sources-caret, .interview-source-caret { width: 15px; height: 15px; flex-shrink: 0; color: var(--ink-3); transition: transform var(--duration-ui) var(--ease-ui); }
 .when-open, .interview-sources-disclosure[open] > summary .when-closed { display: none; }
 .interview-sources-disclosure[open] > summary .when-open { display: inline; }
-.interview-sources-disclosure[open] > summary .interview-sources-caret, .interview-source[open] > summary .interview-source-caret { transform: rotate(90deg); }
-.interview-sources-disclosure[open] > summary { border-bottom: 1px solid var(--border-subtle); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
-.interview-sources-list { padding: 0 20px; }
-.interview-agent-scope { padding-top: 20px; }
-.interview-agent-scope h3 { font-size: 13px; font-weight: 600; }
-.interview-agent-scope ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 12px 0; }
-.interview-agent-scope .form-help { line-height: 1.8; }
-.interview-sources-help { max-width: 72ch; margin: 20px 0 8px; font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
-.interview-source { padding: 12px 0; scroll-margin-top: 24px; }
-.interview-source + .interview-source { border-top: 1px solid var(--border-subtle); }
-.interview-source:target { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: var(--radius-control); }
-.interview-source > summary { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 13px; font-weight: 600; line-height: 1.8; overflow-wrap: anywhere; }
+.interview-sources-disclosure[open] > summary .interview-sources-caret, .interview-source[open] > summary .interview-source-caret { transform: rotate(90deg); color: var(--ink); }
+.interview-sources-disclosure[open] > summary { border-bottom: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+.interview-sources-list { padding: 0 18px 12px; }
+.interview-agent-scope { padding-top: 16px; }
+.interview-agent-scope h3 { font-size: 13px; font-weight: 600; color: var(--ink); }
+.interview-agent-scope ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 10px 0; }
+.interview-agent-scope .form-help { line-height: 1.75; color: var(--ink-2); }
+.interview-sources-help { max-width: 72ch; margin: 14px 0 8px; font-size: 12.5px; line-height: 1.75; color: var(--ink-3); }
+.interview-source { padding: 10px 0; scroll-margin-top: 24px; }
+.interview-source + .interview-source { border-top: 1px solid var(--line); }
+.interview-source:target { outline: 2px solid var(--f3); outline-offset: 4px; border-radius: 10px; }
+.interview-source > summary { display: flex; align-items: flex-start; gap: 10px; min-height: 40px; font-size: 13px; font-weight: 600; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
 .interview-source > summary > span { min-width: 0; }
-.interview-source-caret { margin-top: 6px; }
-.interview-source-kind { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; line-height: 1.8; margin-top: 4px; }
-.interview-source-content { margin-left: 28px; max-width: 72ch; min-width: 0; }
-.interview-source-meta { font-size: 12px; line-height: 1.8; color: var(--text-secondary); margin-top: 12px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.interview-source-content h3 { font-size: 13px; line-height: 1.8; font-weight: 600; margin: 24px 0 8px; }
-.interview-source-excerpt { font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.interview-source .text-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; line-height: 1.8; margin-top: 16px; }
-.interview-hash { color: var(--text-secondary); margin: 16px 0 0; }
-.interview-hash > span { display: block; font-size: 12px; line-height: 1.8; margin-bottom: 6px; }
-.interview-hash code { display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; white-space: normal; }
+.interview-source-caret { margin-top: 4px; }
+.interview-source-kind { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; line-height: 1.6; margin-top: 2px; }
+.interview-source-content { margin-left: 25px; max-width: 72ch; min-width: 0; }
+.interview-source-meta { font-size: 12px; line-height: 1.7; color: var(--ink-2); margin-top: 10px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.interview-source-content h3 { font-size: 12.5px; line-height: 1.6; font-weight: 600; color: var(--ink); margin: 16px 0 6px; }
+.interview-source-excerpt {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
+.interview-source .text-link { display: inline-flex; align-items: center; min-height: 36px; font-size: 13px; line-height: 1.6; margin-top: 12px; color: var(--accent); }
+.interview-hash { color: var(--ink-3); margin: 12px 0 0; }
+.interview-hash > span { display: block; font-size: 12px; line-height: 1.6; margin-bottom: 4px; }
+.interview-hash code {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
 @media (max-width: 700px) {
-  .interview-sources-summary { padding: 16px; }
+  .interview-sources-summary { padding: 14px 16px; }
   .interview-sources-summary h2 { gap: 8px; }
   .interview-sources-heading { gap: 2px 8px; }
-  .interview-sources-list { padding-inline: 16px; }
+  .interview-sources-list { padding-inline: 14px; }
   .interview-source-content { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .interview-sources-summary, .interview-sources-caret, .interview-source-caret { transition: none; } }

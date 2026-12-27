@@ -1,87 +1,105 @@
 ---
-name: "面试练习室"
-description: "开发者原生紧凑工作台：有界分栏、平面列表、证据可回查"
+name: "棱面 · 面试练习室"
+description: "日光磨砂玻璃与暗色棱面面试间：真实数据驱动、WebGL 光学晶体与可回查证据"
 colors:
-  surface-canvas: "#ffffff"
-  surface: "#ffffff"
-  surface-soft: "#f8fafc"
-  text-primary: "#0f172a"
-  text-secondary: "#334155"
-  text-muted: "#64748b"
-  border-subtle: "#e2e8f0"
-  border-control: "#94a3b8"
-  accent: "#2563eb"
-  accent-hover: "#1d4ed8"
-  accent-soft: "#eff6ff"
-  accent-ink: "#1e40af"
-  success: "#047857"
-  success-soft: "#ecfdf5"
-  warning: "#92400e"
-  warning-soft: "#fffbeb"
-  danger: "#be123c"
-  danger-soft: "#fff1f2"
-  navigation-active: "#e2e8f0b3"
-  navigation-hover: "#eef2f6"
+  bg: "#e4e9ec"
+  surface-canvas: "#e4e9ec"
+  surface: "#f7f9fa"
+  surface-soft: "rgba(244, 248, 251, 0.72)"
+  ink: "#141a21"
+  ink-2: "#46525e"
+  ink-3: "#5d6975"
+  text-primary: "#141a21"
+  text-secondary: "#46525e"
+  text-muted: "#5d6975"
+  line: "rgba(24, 40, 56, 0.11)"
+  border-subtle: "rgba(24, 40, 56, 0.11)"
+  border-control: "rgba(24, 40, 56, 0.22)"
+  f0: "#d5382f"
+  f1: "#db9e22"
+  f2: "#0b8a70"
+  f3: "#46a3e4"
+  f4: "#6b3cc4"
+  room-bg: "#0a0e12"
+  room-ink: "#eef3f7"
+  accent: "#1d6fa8"
+  accent-hover: "#155887"
+  accent-soft: "rgba(70, 163, 228, 0.13)"
+  accent-ink: "#134a73"
+  success: "#0b8a70"
+  success-soft: "rgba(11, 138, 112, 0.11)"
+  warning: "#a16f0c"
+  warning-soft: "rgba(219, 158, 34, 0.14)"
+  danger: "#c63028"
+  danger-soft: "rgba(213, 56, 47, 0.11)"
 typography:
   headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "24px"
-    fontWeight: 650
-    lineHeight: 1.4
-    letterSpacing: "-0.025em"
-  title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "16px"
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "28px"
     fontWeight: 600
-    lineHeight: 1.5
+    lineHeight: 1.3
     letterSpacing: "-0.02em"
+  hero:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "clamp(34px, 4vw, 54px)"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
+  title:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: "-0.015em"
   subtitle:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "14px"
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "15px"
     fontWeight: 600
-    lineHeight: 1.6
-  body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "13px"
-    fontWeight: 400
-    lineHeight: 1.6
-  reading:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: 1.75
-  label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "14px"
-    fontWeight: 600
-    lineHeight: 1.6
-  metadata:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "12px"
-    fontWeight: 400
-    lineHeight: 1.75
-  navigation:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "13px"
-    fontWeight: 400
-    lineHeight: 1.6
-  button:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
-    fontSize: "13px"
-    fontWeight: 500
     lineHeight: 1.5
-  data:
-    fontFamily: "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    fontSize: "12px"
+  body:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "14.5px"
+    fontWeight: 400
+    lineHeight: 1.65
+  reading:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "14.5px"
     fontWeight: 400
     lineHeight: 1.8
-  metric:
-    fontFamily: "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    fontSize: "24px"
+  label:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 550
+    lineHeight: 1.6
+  metadata:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: 1.7
+  navigation:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "13px"
     fontWeight: 500
+    lineHeight: 1.5
+  button:
+    fontFamily: "\"Mona Sans Variable\", \"PingFang SC\", \"HarmonyOS Sans SC\", \"MiSans\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif"
+    fontSize: "14px"
+    fontWeight: 550
+    lineHeight: 1.4
+  data:
+    fontFamily: "\"Monaspace Neon\", ui-monospace, \"SF Mono\", \"PingFang SC\", Menlo, Consolas, monospace"
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: 1.75
+  metric:
+    fontFamily: "\"Monaspace Neon\", ui-monospace, \"SF Mono\", \"PingFang SC\", Menlo, Consolas, monospace"
+    fontSize: "26px"
+    fontWeight: 600
 rounded:
-  control: "6px"
-  panel: "8px"
+  control: "12px"
+  panel: "20px"
+  plate: "22px"
+  pill: "99px"
 spacing:
   space-1: "4px"
   space-2: "8px"
@@ -93,56 +111,83 @@ spacing:
   space-10: "40px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.control}"
-    padding: "6px 12px"
+    backgroundColor: "linear-gradient(180deg, #323d48, #131920 62%)"
+    textColor: "#ffffff"
+    rounded: "13px"
+    padding: "0 18px"
     typography: "{typography.button}"
   button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-secondary}"
-    rounded: "{rounded.control}"
-    padding: "6px 12px"
+    backgroundColor: "linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.58))"
+    textColor: "{colors.ink}"
+    rounded: "13px"
+    padding: "0 18px"
     typography: "{typography.button}"
   button-ghost:
     backgroundColor: "transparent"
-    textColor: "{colors.text-muted}"
-    rounded: "{rounded.control}"
-    padding: "8px 12px"
+    textColor: "{colors.ink-2}"
+    rounded: "13px"
+    padding: "0 12px"
     typography: "{typography.button}"
   input:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-primary}"
+    backgroundColor: "rgba(255,255,255,.86)"
+    textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    padding: "7px 10px"
+    padding: "9px 12px"
   navigation:
-    backgroundColor: "{colors.navigation-active}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.control}"
-    padding: "6px 10px"
+    backgroundColor: "linear-gradient(180deg, #fff, #f4f7f9)"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "7px 14px"
   badge:
     backgroundColor: "{colors.success-soft}"
     textColor: "{colors.success}"
-    rounded: "{rounded.control}"
-    padding: "2px 6px"
+    rounded: "{rounded.pill}"
+    padding: "3px 10px"
   panel:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.panel}"
-    padding: "16px"
+    backgroundColor: "linear-gradient(180deg, rgba(255,255,255,.88), rgba(252,254,255,.64))"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.plate}"
+    padding: "20px"
   message:
-    backgroundColor: "{colors.surface-soft}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.control}"
-    padding: "12px 14px"
+    backgroundColor: "rgba(255,255,255,.72)"
+    textColor: "{colors.ink}"
+    rounded: "14px"
+    padding: "12px 15px"
     typography: "{typography.reading}"
-  button-primary-hover:
-    backgroundColor: "{colors.accent-hover}"
 ---
 
-# 面试练习室视觉规范
+# 棱面 · 面试练习室视觉规范
 
-本规范的全局规则于2026-10-21依据当前源码更新；后续已确认但未实现的页面方案单独标注状态，不能视为当前产品行为。YAML frontmatter 是基础令牌，`.impeccable/design.json` 仅扩展阴影、动效、断点和组件演示。规范依据为 [全局样式](frontend/src/style.css)、[报告样式](frontend/src/styles/report.css)、[训练样式](frontend/src/styles/training.css) 与相应 Vue 组件；产品事实由 [PRODUCT.md](PRODUCT.md) 指向现有文档，实施与验证记录见 [PROGRESS.md](docs/vibe/PROGRESS.md)。下列英文二级标题与命名规则标记为 DESIGN.md 格式所需的固定标识符。
+本规范于 2026-12-27（分支 `feat/ui-prism-redesign`）升级为「棱面（Prism）」全局视觉语言，已完成首批核心范围实施（全局设计系统、日光/暗色双主题、WebGL 棱面晶体、全局顶栏/悬浮底栏外壳、命令面板、模型配置弹窗、首页概览、模拟面试配置与暗色玻璃实时作答工作台、综合与专项复盘报告）。其余暂缓页面（错题重练、项目经历、个人资料库、岗位搜索、求职管理、历史与回放）通过 CSS 语义令牌映射在新外壳下保持路由可达与视觉协调，其既有局部设计决策保留在本文后半部分供后续批次演进参考。
+
+## 棱面全局设计系统与首批页面规范（2026-12-27，已实现）
+
+### 1. 视觉方向与双主题架构
+
+- **日光工作台（默认 `data-theme="day"`）**：冷灰日光桌面 `#e4e9ec` 叠加大尺度斜向柔光束 `.daylight`，核心面板采用磨砂玻璃 `.plate`（顶部 1px 纯白内高光、柔和冷灰投影与 `backdrop-filter: blur(22px) saturate(1.3)`），主操作采用墨色渐变按钮 `.btn-ink`（悬停底部显现五色光谱微光 `--f0`~`--f4`）。
+- **暗色玻璃面试间（实时作答态 `data-theme="room"`）**：当 `InterviewSession.vue` 进入正式实时作答态（`hasStarted && !session.report`）时切换为深邃冷灰径向渐变暗底 `#0a0e12`，日光层平滑隐去，对话流、四阶段发光进度圆点、倒计时与右侧 WebGL 晶体仪表舱进入沉浸专注状态；离开、准备中或进入复盘时平滑还原日光主题。
+- **字体排印**：引入 `@fontsource-variable/mona-sans`（可变宽度无衬线，`.num` 启用 `tabular-nums` 与 `font-stretch: 112%`）搭配中文字体回退；代码、源码路径、Token、计时与序号使用 `@fontsource/monaspace-neon`。
+
+### 2. WebGL 棱面晶体与多面可视化组件（`frontend/src/components/prism/`）
+
+- **`PrismCrystal.vue` + `geometry.ts` + `shader.ts`**：WebGL2 半空间求交五边形切割玻璃晶体（含 7 波长色散、Fresnel 反射、倒角高光、桌面投影与折射光谱）。支持日光/暗色双环境、指针微视差、以及基于 `energy` 的动态光脉冲（实时作答中由面试官思考态或语音听写态驱动）。在 WebGL2 不可用、`prefers-reduced-motion` 或 jsdom 测试环境下自动优雅降级为 `PrismPolygon.vue` SVG 玻璃多边形。
+- **`PrismPolygon.vue`**：支持任意 N 边形（4/5/7 维）的磨砂玻璃雷达/覆盖图，用于承载后端真实多维数据，严禁虚构分数。
+- **基础视觉原语**：`PrismLogo.vue`、`PrismFacetTag.vue`、`PrismSegmented.vue`、`PrismKbd.vue`。
+
+### 3. 首批核心页面与真实数据边界
+
+| 模块 | 关键实现与真实数据规则 |
+|---|---|
+| 全局外壳（`AppLayout.vue` / `CommandPalette.vue` / `ModelSettingsDialog.vue` / `DailyQuote.vue`） | 桌面三栏磨砂顶栏（品牌与工作空间状态、凹槽胶囊主导航、⌘K 命令搜索 + 模型配置状态胶囊 + 开始模拟主 CTA）；`<=900px` 转为底部悬浮毛玻璃胶囊导航；保留次级面包屑、演示工作空间提示与克制的每日一句页尾条。 |
+| 首页概览（`Dashboard.vue`） | Hero 右侧挂载 WebGL 晶体作为平衡氛围锚点（不标虚构分数/周环比）；左侧主语境按真实数据优先级呈现「近期求职面试安排（`/api/job-applications` `status=INTERVIEW`）→ 未完成面试继续 → 默认欢迎」；悬浮玻璃行动条承载 4 大练习入口并悬停联动晶体切面；保留 3 项真实统计（`.stat-strip`）；下半区呈现近 7 天真实每日练习场次凹槽柱状图与近期面试/练习/资料列表。 |
+| 模拟面试配置与工作台（`InterviewConfigure.vue` / `QuickPracticeConfigure.vue` / `FocusedInterviewConfigure.vue` / `InterviewSession.vue` / `FocusedInterviewSession.vue`） | 三大配置页采用日光 `.plate` 玻璃表单与清晰右侧指引；实时作答进入 `data-theme="room"` 暗色玻璃面试间，右侧 `desk` 内嵌暗色 WebGL 晶体、只读上下文、源码与知识依据折叠区；保留可见语音告知、听写预览、到点保草稿、异常恢复重试、Token 统计与全部既有业务契约。 |
+| 复盘报告与时间轴（`InterviewReport.vue` / `FocusedInterviewReport.vue` / `InterviewTimelineTape.vue` / `ProjectEvidenceMatrix.vue`） | 顶部 `.replay-head.plate` 在有 `report.matrix` 时渲染 7 维真实核验覆盖多边形图（仅标 `已讲清 / 待补强 / 未覆盖`，不虚构百分制分），无矩阵时渲染状态晶体；专项报告渲染真实 `report.dimensions[]`（0–4 分）多边形图。新增 `InterviewTimelineTape.vue` 基于真实消息与诊断渲染逐轮问答节拍条与双栏焦点检视卡（无假音频播放器），点击联动展开定位下方完整逐题问答。 |
+
+---
+
+## 历史参考：此前“开发者原生紧凑工作台”基线与暂缓页面规范
+
+以下章节保留了本轮暂缓改造页面（资料库、求职管理、岗位搜索、错题重练等）的既定业务与交互边界，将在后续批次按「棱面」体系逐页演进。
 
 ## Overview
 

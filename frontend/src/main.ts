@@ -1,4 +1,6 @@
 import { createApp } from 'vue'
+import '@fontsource-variable/mona-sans/wdth.css'
+import '@fontsource/monaspace-neon/latin-400.css'
 import App from './App.vue'
 import router from './router'
 import './style.css'

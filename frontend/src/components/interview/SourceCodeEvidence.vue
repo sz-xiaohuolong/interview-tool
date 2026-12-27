@@ -33,5 +33,50 @@ function tokens(line: string) {
   </section>
 </template>
 <style scoped>
-.source-code { margin-block:12px; min-width:0; }.source-code .heading-row { margin-bottom:8px; }.source-identity,.source-fragment a { font-family:var(--font-mono); overflow-wrap:anywhere; }.source-question { border-top:1px solid var(--border-subtle); margin-top:12px; padding-top:8px; }.source-question summary { min-height:32px; line-height:1.6; }.source-fragment { margin-top:12px; min-width:0; }.source-fragment a { font-size:12px; background:var(--surface-soft); padding:4px 8px; border-radius:6px; }.source-fragment pre { background:#f8fafc; border:1px solid var(--border-subtle); border-radius:6px; padding:12px 8px; font:12px/1.8 var(--font-mono); margin-top:8px; overflow:auto; white-space:pre-wrap; }.code-line { display:block; padding-left:42px; position:relative; min-height:1.8em; white-space:pre-wrap; overflow-wrap:anywhere; }.code-line::before { content:attr(data-line); position:absolute; left:0; width:30px; text-align:right; color:var(--text-muted); border-right:1px solid var(--border-subtle); padding-right:8px; user-select:none; }.code-keyword { color:var(--accent-ink); font-weight:600; }
+.source-code { margin-block: 12px; min-width: 0; }
+.source-code .heading-row { margin-bottom: 8px; }
+.source-code h3 { color: var(--ink); font-size: 13.5px; }
+.source-identity, .source-fragment a { font-family: var(--mono); overflow-wrap: anywhere; color: var(--ink-2); }
+.source-question { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.source-question summary { min-height: 34px; line-height: 1.65; color: var(--ink); font-weight: 550; }
+.source-fragment { margin-top: 12px; min-width: 0; }
+.source-fragment a {
+  display: inline-block;
+  font-size: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  color: var(--accent);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.source-fragment pre {
+  background: rgba(244, 248, 251, 0.85);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 10px;
+  font: 12.5px / 1.8 var(--mono);
+  color: var(--ink);
+  margin-top: 8px;
+  overflow: auto;
+  white-space: pre;
+}
+:global(:root[data-theme="room"]) .source-fragment pre {
+  background: rgba(12, 17, 22, 0.86);
+  border-color: rgba(200, 222, 240, 0.1);
+  color: #d6e0e8;
+}
+.code-line { display: block; padding-left: 44px; position: relative; min-height: 1.8em; white-space: pre; }
+.code-line::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: 32px;
+  text-align: right;
+  color: var(--ink-3);
+  border-right: 1px solid var(--line);
+  padding-right: 8px;
+  user-select: none;
+}
+.code-keyword { color: var(--accent-ink); font-weight: 600; }
+:global(:root[data-theme="room"]) .code-keyword { color: #8cc3ee; }
 </style>

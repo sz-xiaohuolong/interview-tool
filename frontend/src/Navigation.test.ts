@@ -12,7 +12,7 @@ vi.mock('./api', async importOriginal => ({
 }))
 
 const wrappers: VueWrapper[] = []
-afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()) })
+afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = '' })
 
 async function open(path: string, trainingEnabled = true) {
   const placeholder = defineComponent({ setup: () => () => h('div', '合成页面') })
@@ -22,7 +22,7 @@ async function open(path: string, trainingEnabled = true) {
   const router = createRouter({ history: createMemoryHistory(), routes: paths.map(path => ({ path, component: placeholder })) })
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(App, { props: { trainingEnabled }, global: { plugins: [router] } })
+  const wrapper = mount(App, { attachTo: document.body, props: { trainingEnabled }, global: { plugins: [router] } })
   wrappers.push(wrapper)
   await flushPromises()
   return { wrapper, router }
@@ -99,7 +99,7 @@ it('专项训练 关闭时保留快速与综合两项面试入口，不暴露专
   expect(wrapper.find('nav[aria-label="持续训练"]').exists()).toBe(false)
 })
 
- it('直接恢复快速会话后，主导航和面包屑按实际会话类型归属', async () => {
+it('直接恢复快速会话后，主导航和面包屑按实际会话类型归属', async () => {
   const original = vi.mocked(request).getMockImplementation()!
   vi.mocked(request).mockImplementation(async (url: string) => {
     if (url === '/interviews/quick-session') return { id: 'quick-session', sessionType: 'QUICK', status: 'IN_PROGRESS', phase: '', revision: 1, role: 'Java 后端工程师', level: 'JUNIOR', plannedQuestionCount: 5, mock: true, createdAt: '2026-10-19T00:00:00Z', messages: [{ id: 'q', questionId: 'q1', role: 'ASSISTANT', content: '如何验证并发写入？' }], warnings: [], sources: [], allowedActions: ['answers', 'finish'] } as any
@@ -125,16 +125,26 @@ it('专项只展示错题重练与项目经历，原题地址归属同一入口'
   expect(wrapper.get('nav[aria-label="当前位置"]').text()).toContain('能力看板')
 })
 
-it('侧栏可折叠且保留所有可访问名称与当前导航，模型入口始终可用', async () => {
-  const { wrapper } = await open('/interviews')
-  const toggle = wrapper.get('[data-sidebar-toggle]')
-  expect(toggle.attributes('aria-expanded')).toBe('true')
-  await toggle.trigger('click')
-  expect(toggle.attributes('aria-expanded')).toBe('false')
-  expect(wrapper.get('.app-shell').classes()).toContain('sidebar-collapsed')
-  expect(wrapper.get('a[href="/materials"]').attributes('aria-label')).toBe('个人资料库')
-  expect(wrapper.get('[data-model-settings]').element.closest('.sidebar')).not.toBeNull()
+it('棱面顶栏主导航、可访问名称、模型配置入口与命令面板可用', async () => {
+  const { wrapper, router } = await open('/interviews')
+  expect(wrapper.find('header.top').exists()).toBe(true)
   expect(wrapper.get('nav[aria-label="主导航"] a[aria-current="page"]').text()).toBe('综合面试')
-  await toggle.trigger('click')
-  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(wrapper.get('a[href="/materials"]').attributes('aria-label')).toBe('个人资料库')
+  expect(wrapper.get('[data-model-settings]').element.closest('header.top')).not.toBeNull()
+
+  await wrapper.get('[data-command-palette]').trigger('click')
+  await flushPromises()
+  const dialog = document.querySelector('[role="dialog"][aria-label="命令面板"]')
+  expect(dialog).not.toBeNull()
+  expect(dialog?.textContent).toContain('打开模型配置')
+  expect(dialog?.textContent).toContain('面试历史')
+
+  const input = dialog!.querySelector('input')!
+  input.value = '面试历史'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await flushPromises()
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/history')
+  expect(document.querySelector('[role="dialog"][aria-label="命令面板"]')).toBeNull()
 })
